@@ -59,15 +59,24 @@ export function pickTopPlatforms(results: any[]): Provider[] {
   return out;
 }
 
+/** Either a TMDB credential (v3 key / v4 token) used directly, or the URL of a server-side proxy that holds it. */
+export type TmdbAuth = string | { proxyUrl: string };
+
 export class TmdbClient {
-  constructor(private apiKey: string, private fetchImpl: Fetch = (...a) => fetch(...a)) {}
+  constructor(private auth: TmdbAuth, private fetchImpl: Fetch = (...a) => fetch(...a)) {}
 
   private async get(path: string, params: Record<string, string | number> = {}) {
+    const str = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]));
+    if (typeof this.auth !== 'string') { // proxy mode: no credentials on the client
+      const qs = new URLSearchParams({ path, language: 'es-ES', ...str });
+      const res = await this.fetchImpl(`${this.auth.proxyUrl}?${qs}`);
+      if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
+      return res.json();
+    }
     // v4 read-access tokens are JWTs (Bearer header); v3 keys go in the query string.
-    const bearer = this.apiKey.startsWith('eyJ');
-    const qs = new URLSearchParams({ ...(bearer ? {} : { api_key: this.apiKey }), language: 'es-ES', ...Object.fromEntries(
-      Object.entries(params).map(([k, v]) => [k, String(v)])) });
-    const res = await this.fetchImpl(`${BASE}${path}?${qs}`, bearer ? { headers: { Authorization: `Bearer ${this.apiKey}` } } : undefined);
+    const bearer = this.auth.startsWith('eyJ');
+    const qs = new URLSearchParams({ ...(bearer ? {} : { api_key: this.auth }), language: 'es-ES', ...str });
+    const res = await this.fetchImpl(`${BASE}${path}?${qs}`, bearer ? { headers: { Authorization: `Bearer ${this.auth}` } } : undefined);
     if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
     return res.json();
   }

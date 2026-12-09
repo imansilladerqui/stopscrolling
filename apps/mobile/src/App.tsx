@@ -9,7 +9,9 @@ import { KVStorage, Session, TmdbClient, LANDING, detectCountryFromRuntime, post
 import { SwipeCard } from './SwipeCard';
 
 const key = process.env.EXPO_PUBLIC_TMDB_KEY ?? '';
-const api = new TmdbClient(key);
+const apiUrl = process.env.EXPO_PUBLIC_API_URL; // e.g. https://tu-app.vercel.app/api/tmdb (keeps the key on the server)
+const configured = !!(key || apiUrl);
+const api = new TmdbClient(apiUrl ? { proxyUrl: apiUrl } : key);
 const store = new KVStorage(AsyncStorage);
 
 const C = { bg: '#0b0b10', surface: '#17171f', surface2: '#21212c', text: '#f5f5f7', muted: '#9a9aa8', accent: '#ff3d5a', accent2: '#ff8a3d' };
@@ -32,7 +34,7 @@ function Round({ label, color, onPress }: { label: string; color: string; onPres
 export default function App() {
   const session = useMemo(() => new Session(api, store), []);
   const phase = useSyncExternalStore((cb) => session.subscribe(cb), () => session.phase);
-  useEffect(() => { if (key) void session.start(); }, [session]);
+  useEffect(() => { if (configured) void session.start(); }, [session]);
 
   return (
     <SafeAreaProvider>
@@ -48,8 +50,8 @@ export default function App() {
           )}
         </View>
 
-        {!key && <Text style={s.muted}>Falta EXPO_PUBLIC_TMDB_KEY (ver .env.example).</Text>}
-        {key && phase.name === 'loading' && <View style={s.center}><ActivityIndicator color={C.accent} size="large" /><Text style={s.muted}>Buscando películas…</Text></View>}
+        {!configured && <Text style={s.muted}>Falta EXPO_PUBLIC_TMDB_KEY o EXPO_PUBLIC_API_URL (ver .env.example).</Text>}
+        {configured && phase.name === 'loading' && <View style={s.center}><ActivityIndicator color={C.accent} size="large" /><Text style={s.muted}>Buscando películas…</Text></View>}
         {phase.name === 'error' && <View style={s.center}><Text style={s.muted}>{phase.message}</Text><Btn label="Reintentar" onPress={() => session.start()} style={{ alignSelf: 'stretch' }} /></View>}
         {phase.name === 'setup' && <Setup session={session} />}
 

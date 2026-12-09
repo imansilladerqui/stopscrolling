@@ -3,8 +3,9 @@ import { useInstallPrompt } from './useInstallPrompt';
 import { KVStorage, Session, TmdbClient, LANDING, detectCountryFromRuntime, posterUrl, watchLink, type Country, type Provider } from '@stopscrolling/core';
 import { SwipeCard } from './SwipeCard';
 
-const key = import.meta.env.VITE_TMDB_KEY as string | undefined;
-const api = new TmdbClient(key ?? '');
+// Local dev may use VITE_TMDB_KEY directly; in production the key lives on the server behind /api/tmdb.
+const devKey = import.meta.env.VITE_TMDB_KEY as string | undefined;
+const api = new TmdbClient(devKey ? devKey : { proxyUrl: '/api/tmdb' });
 const store = new KVStorage({
   getItem: (k) => localStorage.getItem(k),
   setItem: (k, v) => localStorage.setItem(k, v),
@@ -14,7 +15,7 @@ const store = new KVStorage({
 export function App() {
   const session = useMemo(() => new Session(api, store), []);
   const phase = useSyncExternalStore((cb) => session.subscribe(cb), () => session.phase);
-  useEffect(() => { if (key) void session.start(); }, [session]);
+  useEffect(() => { void session.start(); }, [session]);
 
   const install = useInstallPrompt();
 
@@ -27,8 +28,6 @@ export function App() {
       </div>
     </header>
   );
-
-  if (!key) return <div className="app">{Header}<p className="muted">Falta VITE_TMDB_KEY (ver .env.example).</p></div>;
 
   return (
     <div className="app">

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildDeck, pickBest, updateProfile, score, MemoryStorage, KVStorage, markWatched, parseMovie, recordSwipe, TmdbClient, pickTopPlatforms, watchLink, shuffle, onboardingDeck, TOP_PLATFORMS, detectCountry } from './index';
 import type { Movie } from './types';
+import { buildTmdbUrl } from '../../../apps/web/api/tmdb';
 
 const mk = (id: number, genreIds: number[], voteAverage = 7): Movie =>
   ({ id, title: `m${id}`, overview: '', posterPath: null, year: 2010, voteAverage, genreIds, language: 'en' });
@@ -174,5 +175,34 @@ describe('tmdb client', () => {
     expect(url).toContain('watch_region=AR');
     expect(url).toContain('with_genres=28');
     expect(url).toContain('page=2');
+  });
+});
+
+describe('TmdbClient proxy mode', () => {
+  it('calls the proxy with path + params and sends no credentials', async () => {
+    let url = ''; let init: unknown = 'unset';
+    const f = (async (u: string, i?: unknown) => { url = u; init = i; return { ok: true, json: async () => ({ results: [] }) }; }) as any;
+    await new TmdbClient({ proxyUrl: '/api/tmdb' }, f).discover('AR', 8, { genre: 28 });
+    expect(url.startsWith('/api/tmdb?')).toBe(true);
+    expect(url).toContain('path=%2Fdiscover%2Fmovie');
+    expect(url).toContain('with_genres=28');
+    expect(url).not.toContain('api_key');
+    expect(init).toBeUndefined();
+  });
+});
+
+describe('server proxy allowlist (apps/web/api/tmdb)', () => {
+  it('allows only the endpoints the app uses', () => {
+    expect(buildTmdbUrl('/discover/movie', { page: '2' })).toBe('https://api.themoviedb.org/3/discover/movie?page=2');
+    expect(buildTmdbUrl('/movie/123', {})).toContain('/movie/123');
+    expect(buildTmdbUrl('/account', {})).toBeNull();
+    expect(buildTmdbUrl('/movie/123/../../account', {})).toBeNull();
+    expect(buildTmdbUrl(undefined, {})).toBeNull();
+  });
+  it('strips client-supplied credentials and the path param', () => {
+    const u = buildTmdbUrl('/discover/movie', { path: '/discover/movie', api_key: 'evil', language: 'es-ES' })!;
+    expect(u).not.toContain('api_key');
+    expect(u).not.toContain('path=');
+    expect(u).toContain('language=es-ES');
   });
 });

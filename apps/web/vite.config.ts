@@ -27,12 +27,18 @@ export default defineConfig({
         ],
       },
       workbox: {
+        navigateFallbackDenylist: [/^\/api\//],
         navigateFallback: '/index.html',
         runtimeCaching: [
           { // movie posters & provider logos: cache first, they never change
             urlPattern: /^https:\/\/image\.tmdb\.org\/.*/i,
             handler: 'CacheFirst',
             options: { cacheName: 'tmdb-images', expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 }, cacheableResponse: { statuses: [0, 200] } },
+          },
+          { // same catalogue data through the server-side proxy
+            urlPattern: /\/api\/tmdb\?.*/i,
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'tmdb-proxy', expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 }, cacheableResponse: { statuses: [200] } },
           },
           { // catalogue data: fast from cache, refreshed in background
             urlPattern: /^https:\/\/api\.themoviedb\.org\/.*/i,
