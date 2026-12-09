@@ -1,0 +1,12 @@
+node_modules
+.env
+.env.local
+dist
+.expo
+
+# native / build output
+ios
+android
+coverage
+*.log
+.DS_Store

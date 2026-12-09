@@ -1,0 +1,12 @@
+{
+  "name": "stopscrolling",
+  "private": true,
+  "packageManager": "pnpm@11.3.0",
+  "scripts": {
+    "test": "pnpm --filter @stopscrolling/core test",
+    "web": "pnpm --filter @stopscrolling/web dev",
+    "mobile": "pnpm --filter @stopscrolling/mobile start",
+    "typecheck": "pnpm -r typecheck",
+    "build:web": "pnpm --filter @stopscrolling/web build"
+  }
+}
