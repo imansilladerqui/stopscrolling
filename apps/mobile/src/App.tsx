@@ -19,13 +19,15 @@ import {
   Session,
   TmdbClient,
   LANDING,
+  ERRORS,
+  SETUP,
   detectCountryFromRuntime,
   posterUrl,
   watchLink,
   type Country,
   type Provider,
 } from '@stopscrolling/core';
-import { SwipeCard } from './SwipeCard';
+import { NoPoster, SwipeCard } from './SwipeCard';
 
 const key = process.env.EXPO_PUBLIC_TMDB_KEY ?? '';
 const apiUrl = process.env.EXPO_PUBLIC_API_URL; // e.g. https://tu-app.vercel.app/api/tmdb (keeps the key on the server)
@@ -41,6 +43,8 @@ const C = {
   muted: '#9a9aa8',
   accent: '#ff3d5a',
   accent2: '#ff8a3d',
+  // Text on the gradient: white would not reach the minimum contrast.
+  onAccent: '#16060a',
 };
 
 function Btn({
@@ -56,11 +60,13 @@ function Btn({
   disabled?: boolean;
   style?: object;
 }) {
-  const inner = <Text style={s.btnText}>{label}</Text>;
+  const inner = <Text style={[s.btnText, !secondary && { color: C.onAccent }]}>{label}</Text>;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
       style={[{ opacity: disabled ? 0.35 : 1 }, style]}
     >
       {secondary ? (
@@ -79,13 +85,25 @@ function Btn({
   );
 }
 
-function Round({ label, color, onPress }: { label: string; color: string; onPress: () => void }) {
+function Round({
+  icon,
+  label,
+  color,
+  onPress,
+}: {
+  icon: string;
+  label: string;
+  color: string;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       style={({ pressed }) => [s.round, pressed && { transform: [{ scale: 0.92 }] }]}
     >
-      <Text style={[s.roundText, { color }]}>{label}</Text>
+      <Text style={[s.roundText, { color }]}>{icon}</Text>
     </Pressable>
   );
 }
@@ -112,7 +130,11 @@ export default function App() {
             <Text style={s.logo}>Stop Scrolling</Text>
           </View>
           {phase.name === 'recommend' && (
-            <Pressable onPress={() => session.changeSettings()} style={s.chip}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => session.changeSettings()}
+              style={s.chip}
+            >
               <Text style={s.chipText}>Cambiar plataforma</Text>
             </Pressable>
           )}
@@ -163,11 +185,26 @@ export default function App() {
               />
             </View>
             <View style={s.actions}>
-              <Round label="✕" color="#fb7185" onPress={() => session.swipe('dislike')} />
-              <Pressable onPress={() => session.swipe('skip')} style={s.pill}>
+              <Round
+                icon="✕"
+                label="No me gusta"
+                color="#fb7185"
+                onPress={() => session.swipe('dislike')}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="No la vi"
+                onPress={() => session.swipe('skip')}
+                style={s.pill}
+              >
                 <Text style={s.pillText}>🙈 No la vi</Text>
               </Pressable>
-              <Round label="♥" color="#34d399" onPress={() => session.swipe('like')} />
+              <Round
+                icon="♥"
+                label="Me gusta"
+                color="#34d399"
+                onPress={() => session.swipe('like')}
+              />
             </View>
           </>
         )}
@@ -182,11 +219,17 @@ export default function App() {
                 <View style={s.tag}>
                   <Text style={s.tagText}>✨ Elegida para vos</Text>
                 </View>
-                <Image
-                  source={{ uri: posterUrl(phase.movie.posterPath) ?? undefined }}
-                  style={s.poster}
-                  resizeMode="cover"
-                />
+                {phase.movie.posterPath ? (
+                  <Image
+                    source={{ uri: posterUrl(phase.movie.posterPath)! }}
+                    style={s.poster}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={[s.poster, { overflow: 'hidden' }]}>
+                    <NoPoster />
+                  </View>
+                )}
                 <Text style={s.recTitle}>{phase.movie.title}</Text>
                 <Text style={s.muted}>
                   {phase.movie.year ? `${phase.movie.year}  ·  ` : ''}★{' '}
@@ -254,21 +297,43 @@ function Setup({ session }: { session: Session }) {
   const [country, setCountry] = useState(session.settings?.country ?? detectCountryFromRuntime());
   const [provider, setProvider] = useState<number | null>(session.settings?.providerId ?? null);
 
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    api
-      .countries()
-      .then((list) => {
+    let current = true;
+    api.countries().then(
+      (list) => {
+        if (!current) return;
         setCountries(list);
         if (!session.settings) setCountry(detectCountryFromRuntime(list.map((c) => c.code)));
-      })
-      .catch(() => {});
-  }, [session]);
+      },
+      () => current && setStatus('error'),
+    );
+    return () => {
+      current = false;
+    };
+  }, [session, attempt]);
   useEffect(() => {
-    api
-      .providers(country)
-      .then(setProviders)
-      .catch(() => setProviders([]));
-  }, [country]);
+    // The answer for a country the user has already left must not be shown.
+    let current = true;
+    api.providers(country).then(
+      (list) => {
+        if (!current) return;
+        setProviders(list);
+        setStatus((s) => (s === 'error' ? s : 'ready'));
+      },
+      () => current && setStatus('error'),
+    );
+    return () => {
+      current = false;
+    };
+  }, [country, attempt]);
+
+  const retry = () => {
+    setStatus('loading');
+    setAttempt((n) => n + 1);
+  };
 
   return (
     <ScrollView contentContainerStyle={{ gap: 18 }} showsVerticalScrollIndicator={false}>
@@ -291,52 +356,73 @@ function Setup({ session }: { session: Session }) {
           ))}
         </View>
       </View>
-      <View>
-        <Text style={s.label}>PAÍS</Text>
-        <View style={s.picker}>
-          <Picker
-            selectedValue={country}
-            onValueChange={(v) => {
-              setCountry(v);
-              setProvider(null);
-            }}
-            dropdownIconColor="#fff"
-            style={{ color: '#fff' }}
-            itemStyle={{ color: '#fff' }}
-          >
-            {countries.map((c) => (
-              <Picker.Item key={c.code} label={c.name} value={c.code} />
-            ))}
-          </Picker>
+      {status === 'error' ? (
+        <View style={{ gap: 14 }}>
+          <Text style={s.muted}>{ERRORS.setup}</Text>
+          <Btn secondary label={SETUP.retry} onPress={retry} />
         </View>
-      </View>
-      <View>
-        <Text style={s.label}>PLATAFORMA</Text>
-        <View style={s.grid}>
-          {providers.map((p) => (
-            <Pressable
-              key={p.id}
-              onPress={() => setProvider(p.id)}
-              style={[s.platform, provider === p.id && s.platformOn]}
-            >
-              {p.logoPath && (
-                <Image
-                  source={{ uri: posterUrl(p.logoPath, 'w92') ?? undefined }}
-                  style={s.plogo}
-                />
-              )}
-              <Text style={s.pname} numberOfLines={1}>
-                {p.name}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      ) : (
+        <>
+          <View>
+            <Text style={s.label}>PAÍS</Text>
+            <View style={s.picker}>
+              <Picker
+                selectedValue={country}
+                onValueChange={(v) => {
+                  setCountry(v);
+                  setProvider(null);
+                  setProviders([]);
+                  setStatus('loading');
+                }}
+                dropdownIconColor="#fff"
+                style={{ color: '#fff' }}
+                itemStyle={{ color: '#fff' }}
+              >
+                {countries.map((c) => (
+                  <Picker.Item key={c.code} label={c.name} value={c.code} />
+                ))}
+              </Picker>
+            </View>
+          </View>
+          <View>
+            <Text style={s.label}>PLATAFORMA</Text>
+            {status === 'loading' && <Text style={s.muted}>{SETUP.loading}</Text>}
+            {status === 'ready' && !providers.length && (
+              <Text style={s.muted}>{SETUP.noProviders}</Text>
+            )}
+            <View style={s.grid}>
+              {providers.map((p) => (
+                <Pressable
+                  key={p.id}
+                  onPress={() => setProvider(p.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: provider === p.id }}
+                  style={[s.platform, provider === p.id && s.platformOn]}
+                >
+                  {p.logoPath && (
+                    <Image
+                      source={{ uri: posterUrl(p.logoPath, 'w92') ?? undefined }}
+                      style={s.plogo}
+                    />
+                  )}
+                  <Text style={s.pname} numberOfLines={1}>
+                    {p.name}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </>
+      )}
+      {session.settings && <Text style={s.muted}>{SETUP.restart}</Text>}
       <Btn
         label="Empezar"
-        disabled={!provider}
+        disabled={!provider || status !== 'ready'}
         onPress={() => session.chooseSettings({ country, providerId: provider! })}
       />
+      {session.canCancelSettings && (
+        <Btn secondary label={SETUP.back} onPress={() => session.cancelSettings()} />
+      )}
     </ScrollView>
   );
 }
@@ -437,5 +523,5 @@ const s = StyleSheet.create({
   tagText: { color: C.text, fontSize: 12, fontWeight: '600' },
   poster: { width: '100%', aspectRatio: 2 / 3, borderRadius: 26 },
   recTitle: { color: C.text, fontSize: 24, fontWeight: '800' },
-  footer: { color: '#5d5d6b', fontSize: 11, textAlign: 'center' },
+  footer: { color: C.muted, fontSize: 11, textAlign: 'center' },
 });

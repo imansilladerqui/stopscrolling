@@ -1,6 +1,7 @@
 import type { Movie, Settings, SwipeDirection } from '../types';
 import type { TmdbClient } from '../tmdb/client';
 import type { StorageRepository } from '../storage/types';
+import { ERRORS } from '../copy';
 import { markWatched, nextRecommendation, onboardingDeck, recordSwipe } from './recommend';
 
 export const DECK_SIZE = 10;
@@ -17,6 +18,10 @@ export class Session {
   phase: Phase = { name: 'loading' };
   settings: Settings | null = null;
   private listeners = new Set<() => void>();
+  /** One action at a time: a second tap while the first is being saved is ignored. */
+  private busy = false;
+  /** Where "back" returns to from the settings screen. */
+  private beforeSettings: Phase | null = null;
   constructor(
     private api: TmdbClient,
     private store: StorageRepository,
@@ -27,14 +32,19 @@ export class Session {
     return () => void this.listeners.delete(fn);
   }
   private set(p: Phase) {
+    if (p.name !== 'setup') this.beforeSettings = null;
     this.phase = p;
     this.listeners.forEach((l) => l());
   }
   private async guard(fn: () => Promise<void>) {
+    if (this.busy) return;
+    this.busy = true;
     try {
       await fn();
-    } catch (e) {
-      this.set({ name: 'error', message: e instanceof Error ? e.message : 'Error' });
+    } catch {
+      this.set({ name: 'error', message: ERRORS.load });
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -50,9 +60,12 @@ export class Session {
 
   chooseSettings(s: Settings) {
     return this.guard(async () => {
+      const same =
+        this.settings?.country === s.country && this.settings.providerId === s.providerId;
+      if (same && this.beforeSettings) return this.goBack();
       this.settings = s;
       await this.store.saveSettings(s);
-      await this.store.reset(); // different catalogue: restart profiling
+      await this.store.resetTaste(); // different catalogue: restart profiling
       await this.beginOnboarding();
     });
   }
@@ -125,6 +138,21 @@ export class Session {
   }
 
   changeSettings() {
+    if (this.busy) return;
+    this.beforeSettings = this.phase;
     this.set({ name: 'setup' });
+  }
+
+  get canCancelSettings() {
+    return this.phase.name === 'setup' && !!this.beforeSettings;
+  }
+
+  /** Leaves the settings screen without changing anything. */
+  cancelSettings() {
+    if (!this.busy) this.goBack();
+  }
+
+  private goBack() {
+    if (this.beforeSettings) this.set(this.beforeSettings);
   }
 }

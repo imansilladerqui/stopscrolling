@@ -18,6 +18,8 @@ export default defineConfig({
       reporter: ['text', 'json-summary'],
       // The PR report needs the numbers most when a test fails.
       reportOnFailure: true,
+      // The PR report shows green from 90 %.
+      thresholds: { lines: 90, functions: 90, branches: 90, statements: 90 },
     },
   },
 });

@@ -13,5 +13,6 @@ export interface StorageRepository {
   addSwipe(s: Swipe): Promise<void>;
   getWatched(): Promise<number[]>;
   addWatched(movieId: number): Promise<void>;
-  reset(): Promise<void>;
+  /** Forgets the swipes and the taste profile. Watched movies stay: they are never suggested again. */
+  resetTaste(): Promise<void>;
 }

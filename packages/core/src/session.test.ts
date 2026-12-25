@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { Session, MemoryStorage, type Movie, type TmdbClient } from './index';
+import {
+  ERRORS,
+  MemoryStorage,
+  Session,
+  nextRecommendation,
+  type Movie,
+  type TmdbClient,
+} from './index';
 
 const mk = (id: number, genre: number, vote = 7): Movie => ({
   id,
@@ -31,6 +38,41 @@ function fakeApi(): TmdbClient {
     },
     details: async (id: number) => known.get(id)!,
   } as unknown as TmdbClient;
+}
+
+/** A catalogue with an end: 20 movies per page, ids are page*100 + n. Can lose the connection. */
+function catalogue({
+  pages,
+  directors = {},
+}: {
+  pages: number;
+  directors?: Record<number, number>;
+}) {
+  const state: { offline: boolean; failing: (path: string) => boolean } = {
+    offline: false,
+    failing: () => false,
+  };
+  const check = (path: string) => {
+    if (state.offline || state.failing(path)) throw new TypeError('Failed to fetch');
+  };
+  const api = {
+    discover: async (_c: string, _p: number, o: { genre?: number; page?: number }) => {
+      const page = o.page ?? 1;
+      check(`page ${page}`);
+      if (o.genre) return Array.from({ length: 5 }, (_, n) => mk(o.genre! * 10000 + n, o.genre!));
+      return page > pages ? [] : Array.from({ length: 20 }, (_, n) => mk(page * 100 + n, 28));
+    },
+    details: async (id: number) => {
+      check('details');
+      return {
+        ...mk(id, 28),
+        directors: directors[id] ? [directors[id]] : [],
+        cast: [],
+        keywords: [],
+      };
+    },
+  } as unknown as TmdbClient;
+  return { api, state };
 }
 
 async function started(store = new MemoryStorage()) {
@@ -130,11 +172,13 @@ describe('Session recommendations', () => {
     expect(seen.size).toBe(15);
   });
 
-  it('changing platform resets the profile', async () => {
+  it('changing platform resets the profile but keeps the watched movies', async () => {
     const { s, store } = await inRecommend();
+    const seen = current(s)!.id;
+    await s.watched();
     await s.chooseSettings({ country: 'US', providerId: 15 });
     expect(await store.getProfile()).toEqual({});
-    expect(await store.getWatched()).toEqual([]);
+    expect(await store.getWatched()).toEqual([seen]);
     expect(s.phase.name).toBe('onboarding');
   });
 
@@ -145,20 +189,86 @@ describe('Session recommendations', () => {
     expect(s2.phase.name).toBe('recommend');
   });
 
-  it('surfaces API errors as an error phase', async () => {
+  it('shows an error, not an empty catalogue, when the connection fails', async () => {
+    const { api, state } = catalogue({ pages: 5 });
     const store = new MemoryStorage();
-    await store.saveSettings({ country: 'AR', providerId: 8 });
-    const api = {
-      discover: async () => {
-        throw new Error('boom');
-      },
-      details: async () => {
-        throw new Error('boom');
-      },
-    } as unknown as TmdbClient;
     const s = new Session(api, store);
+    state.offline = true;
+    await s.chooseSettings({ country: 'AR', providerId: 8 });
+    expect(s.phase).toEqual({ name: 'error', message: ERRORS.load });
+
+    state.offline = false;
     await s.start();
-    // discover failures are tolerated per-genre; with no movies at all we land on an empty recommendation
-    expect(['recommend', 'error']).toContain(s.phase.name);
+    expect(s.phase.name).toBe('onboarding');
+    for (let i = 0; i < 10; i++) await s.swipe('skip');
+    state.offline = true;
+    await s.watched();
+    expect(s.phase.name).toBe('error');
+    state.offline = false;
+    await s.start();
+    expect(current(s)).not.toBeNull();
+  });
+
+  it('counts a movie once when it is answered twice in a row', async () => {
+    const { s, store } = await started();
+    await s.chooseSettings({ country: 'AR', providerId: 8 });
+    await Promise.all([s.swipe('like'), s.swipe('like'), s.swipe('dislike')]);
+    expect(await store.getSwipes()).toHaveLength(1);
+    expect(s.phase).toMatchObject({ name: 'onboarding', index: 1 });
+    await s.swipe('like');
+    expect(await store.getSwipes()).toHaveLength(2);
+  });
+
+  it('goes through the whole catalogue before saying there is nothing left', async () => {
+    const { api } = catalogue({ pages: 7 });
+    const s = new Session(api, new MemoryStorage());
+    await s.chooseSettings({ country: 'AR', providerId: 8 });
+    for (let i = 0; i < 10; i++) await s.swipe('skip');
+    let count = 0;
+    while (current(s)) {
+      count++;
+      await s.watched();
+    }
+    expect(count).toBe(140);
+    expect(s.phase).toEqual({ name: 'recommend', movie: null });
+  });
+
+  it('goes back from the settings without losing anything', async () => {
+    const { s, store } = await inRecommend();
+    const movie = current(s);
+    const swipes = await store.getSwipes();
+    expect(s.canCancelSettings).toBe(false);
+    s.changeSettings();
+    expect(s.canCancelSettings).toBe(true);
+    s.cancelSettings();
+    expect(current(s)).toEqual(movie);
+
+    s.changeSettings();
+    await s.chooseSettings({ ...s.settings! }); // same choice
+    expect(current(s)).toEqual(movie);
+    expect(await store.getSwipes()).toEqual(swipes);
+  });
+
+  it('has nowhere to go back to on the first visit', async () => {
+    const { s } = await started();
+    expect(s.canCancelSettings).toBe(false);
+    s.cancelSettings();
+    expect(s.phase.name).toBe('setup');
+  });
+});
+
+describe('ranking', () => {
+  it('prefers a movie by a director the user likes over a similar one', async () => {
+    const { api } = catalogue({ pages: 1, directors: { 105: 77 } });
+    const store = new MemoryStorage();
+    expect((await nextRecommendation(api, store, 'AR', 8))?.id).toBe(100);
+    await store.saveProfile({ 'd:77': 3 });
+    expect((await nextRecommendation(api, store, 'AR', 8))?.id).toBe(105);
+  });
+
+  it('still recommends when the details or some pages fail', async () => {
+    const { api, state } = catalogue({ pages: 5 });
+    state.failing = (path) => path === 'details' || path === 'page 2';
+    expect(await nextRecommendation(api, new MemoryStorage(), 'AR', 8)).not.toBeNull();
   });
 });

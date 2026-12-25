@@ -1,6 +1,7 @@
 import type { Country, Movie, MovieDetails, Provider } from '../types';
 
 const BASE = 'https://api.themoviedb.org/3';
+const TIMEOUT_MS = 10_000;
 export const IMAGE_BASE = 'https://image.tmdb.org/t/p';
 export const posterUrl = (path: string | null, size = 'w500') =>
   path ? `${IMAGE_BASE}/${size}${path}` : null;
@@ -68,14 +69,12 @@ export class TmdbClient {
     private fetchImpl: Fetch = (...a) => fetch(...a),
   ) {}
 
-  private async get(path: string, params: Record<string, string | number> = {}) {
+  private get(path: string, params: Record<string, string | number> = {}) {
     const str = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]));
     if (typeof this.auth !== 'string') {
       // proxy mode: no credentials on the client
       const qs = new URLSearchParams({ path, language: 'es-ES', ...str });
-      const res = await this.fetchImpl(`${this.auth.proxyUrl}?${qs}`);
-      if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
-      return res.json();
+      return this.request(`${this.auth.proxyUrl}?${qs}`, path);
     }
     // v4 read-access tokens are JWTs (Bearer header); v3 keys go in the query string.
     const bearer = this.auth.startsWith('eyJ');
@@ -84,12 +83,25 @@ export class TmdbClient {
       language: 'es-ES',
       ...str,
     });
-    const res = await this.fetchImpl(
+    return this.request(
       `${BASE}${path}?${qs}`,
-      bearer ? { headers: { Authorization: `Bearer ${this.auth}` } } : undefined,
+      path,
+      bearer ? { Authorization: `Bearer ${this.auth}` } : undefined,
     );
-    if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
-    return res.json();
+  }
+
+  private async request(url: string, path: string, headers?: Record<string, string>): Promise<any> {
+    // Without a limit, a stalled connection would leave the app loading forever.
+    // (AbortSignal.timeout does not exist in React Native.)
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const res = await this.fetchImpl(url, { headers, signal: controller.signal });
+      if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async countries(): Promise<Country[]> {
@@ -108,13 +120,13 @@ export class TmdbClient {
   async discover(
     country: string,
     providerId: number,
-    opts: { page?: number; genre?: number; sortBy?: string } = {},
+    opts: { page?: number; genre?: number } = {},
   ): Promise<Movie[]> {
     const r = await this.get('/discover/movie', {
       watch_region: country,
       with_watch_providers: providerId,
       with_watch_monetization_types: 'flatrate',
-      sort_by: opts.sortBy ?? 'popularity.desc',
+      sort_by: 'popularity.desc',
       'vote_count.gte': 200,
       page: opts.page ?? 1,
       ...(opts.genre ? { with_genres: opts.genre } : {}),

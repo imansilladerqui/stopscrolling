@@ -5,6 +5,7 @@ import { posterUrl, type Movie, type SwipeDirection } from '@stopscrolling/core'
 const W = Dimensions.get('window').width;
 const THRESHOLD = 110;
 
+/** Remount it for every movie (`key`): the card that leaves stays away until the next one. */
 export function SwipeCard({
   movie,
   onSwipe,
@@ -17,6 +18,8 @@ export function SwipeCard({
   useEffect(() => {
     cb.current = onSwipe;
   });
+
+  useEffect(() => () => pos.stopAnimation(), [pos]);
 
   const pan = useMemo(
     () =>
@@ -38,9 +41,9 @@ export function SwipeCard({
             toValue: { x: dir === 'like' ? W * 1.5 : -W * 1.5, y: g.dy },
             duration: 180,
             useNativeDriver: false,
-          }).start(() => {
-            pos.setValue({ x: 0, y: 0 });
-            cb.current(dir);
+          }).start(({ finished }) => {
+            // Stopped halfway: a button already answered this movie.
+            if (finished) cb.current(dir);
           });
         },
       }),
@@ -67,11 +70,15 @@ export function SwipeCard({
       {...pan.panHandlers}
       style={[s.card, { transform: [{ translateX: pos.x }, { translateY: pos.y }, { rotate }] }]}
     >
-      <Image
-        source={{ uri: posterUrl(movie.posterPath) ?? undefined }}
-        style={StyleSheet.absoluteFill}
-        resizeMode="cover"
-      />
+      {movie.posterPath ? (
+        <Image
+          source={{ uri: posterUrl(movie.posterPath)! }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+        />
+      ) : (
+        <NoPoster />
+      )}
       <Animated.Text style={[s.badge, s.like, { opacity: likeOp }]}>ME GUSTA</Animated.Text>
       <Animated.Text style={[s.badge, s.nope, { opacity: nopeOp }]}>NO ME GUSTA</Animated.Text>
       <View style={s.info}>
@@ -87,7 +94,23 @@ export function SwipeCard({
   );
 }
 
+export const NoPoster = () => (
+  <View
+    style={s.noPoster}
+    importantForAccessibility="no-hide-descendants"
+    accessibilityElementsHidden
+  >
+    <Text style={{ fontSize: 72 }}>🎬</Text>
+  </View>
+);
+
 const s = StyleSheet.create({
+  noPoster: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#21212c',
+  },
   card: { flex: 1, borderRadius: 24, overflow: 'hidden', backgroundColor: '#17171f' },
   meta: { color: '#ccc', fontSize: 13, marginTop: 2 },
   info: {

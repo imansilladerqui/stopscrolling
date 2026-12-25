@@ -21,3 +21,17 @@ export const LANDING = {
     },
   ],
 } as const;
+
+export const ERRORS = {
+  load: 'No pudimos cargar las películas. Revisá tu conexión e intentá de nuevo.',
+  setup: 'No pudimos cargar las plataformas. Revisá tu conexión e intentá de nuevo.',
+} as const;
+
+export const SETUP = {
+  noProviders: 'No encontramos plataformas disponibles en este país. Probá con otro.',
+  loading: 'Buscando plataformas…',
+  retry: 'Reintentar',
+  back: 'Volver',
+  restart:
+    'Si cambiás de país o plataforma, volvés a deslizar 10 películas. Las que ya viste no se sugieren de nuevo.',
+} as const;

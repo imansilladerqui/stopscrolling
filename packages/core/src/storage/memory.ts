@@ -30,10 +30,9 @@ export class MemoryStorage implements StorageRepository {
   async addWatched(id: number) {
     this.watched.add(id);
   }
-  async reset() {
+  async resetTaste() {
     this.profile = {};
     this.swipes = [];
-    this.watched.clear();
   }
 }
 
@@ -90,7 +89,7 @@ export class KVStorage implements StorageRepository {
     const w = await this.getWatched();
     if (!w.includes(id)) await this.write(K.watched, [...w, id]);
   }
-  async reset() {
-    await Promise.all([K.profile, K.swipes, K.watched].map((k) => this.kv.removeItem(k)));
+  async resetTaste() {
+    await Promise.all([K.profile, K.swipes].map((k) => this.kv.removeItem(k)));
   }
 }

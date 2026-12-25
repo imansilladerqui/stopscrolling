@@ -1,4 +1,4 @@
-import type { Movie, SwipeDirection } from '../types';
+import type { Movie, SwipeDirection, TasteProfile } from '../types';
 import type { TmdbClient } from '../tmdb/client';
 import type { StorageRepository } from '../storage/types';
 import { score, updateProfile } from '../taste/model';
@@ -36,6 +36,14 @@ export function buildDeck(byGenre: Movie[][], size = 10, exclude = new Set<numbe
   return deck;
 }
 
+/** Lists that loaded. Some may fail, but if all do it is an error, not an empty catalogue. */
+async function settledLists(requests: Promise<Movie[]>[]): Promise<Movie[][]> {
+  const results = await Promise.allSettled(requests);
+  const lists = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (!lists.length && results[0]?.status === 'rejected') throw results[0].reason;
+  return lists;
+}
+
 /**
  * Varied on every call: random page (1–3) per genre, shuffled movies inside each genre,
  * shuffled genre order. Still one movie per genre so the profile covers different tastes.
@@ -47,43 +55,50 @@ export async function onboardingDeck(
   size = 10,
   rng: () => number = Math.random,
 ): Promise<Movie[]> {
-  const lists = await Promise.all(
+  const lists = await settledLists(
     ONBOARDING_GENRES.map((g) =>
-      api
-        .discover(country, providerId, { genre: g, page: 1 + Math.floor(rng() * 3) })
-        .then((l) => shuffle(l, rng))
-        .catch(() => [] as Movie[]),
+      api.discover(country, providerId, { genre: g, page: 1 + Math.floor(rng() * 3) }),
     ),
   );
-  return shuffle(buildDeck(shuffle(lists, rng), size), rng);
+  return shuffle(
+    buildDeck(
+      shuffle(
+        lists.map((l) => shuffle(l, rng)),
+        rng,
+      ),
+      size,
+    ),
+    rng,
+  );
 }
 
-/** Pure: best unseen candidate by taste score. */
-export function pickBest(
-  candidates: Movie[],
-  profile: Record<string, number>,
-  excluded: Set<number>,
-): Movie | null {
-  let best: Movie | null = null,
-    bestScore = -Infinity;
-  for (const m of candidates) {
-    if (excluded.has(m.id)) continue;
-    const s = score(profile, m);
-    if (s > bestScore) {
-      best = m;
-      bestScore = s;
-    }
-  }
-  return best;
+/** Pure: unseen candidates, best taste score first. */
+export function rank<M extends Movie>(
+  candidates: readonly M[],
+  profile: TasteProfile,
+  excluded: ReadonlySet<number> = new Set(),
+): M[] {
+  return candidates
+    .filter((m) => !excluded.has(m.id))
+    .map((movie) => ({ movie, score: score(profile, movie) }))
+    .sort((a, b) => b.score - a.score)
+    .map(({ movie }) => movie);
 }
 
-/** Fetch candidates (several pages) and return the best not-yet-seen / not-watched movie. */
+const PAGES_PER_BATCH = 3;
+/** TMDB does not serve pages beyond this one. */
+const LAST_PAGE = 500;
+/** Enough unseen movies to choose from before looking further down the catalogue. */
+const MIN_CANDIDATES = 20;
+/** How many of the best candidates are compared by director, cast and keywords too. */
+const FINALISTS = 8;
+
+/** The best movie the user has not answered yet, or null at the end of the catalogue. */
 export async function nextRecommendation(
   api: TmdbClient,
   store: StorageRepository,
   country: string,
   providerId: number,
-  pages = 3,
 ): Promise<Movie | null> {
   const [profile, swipes, watched] = await Promise.all([
     store.getProfile(),
@@ -91,15 +106,25 @@ export async function nextRecommendation(
     store.getWatched(),
   ]);
   const excluded = new Set<number>([...swipes.map((s) => s.movieId), ...watched]);
-  const lists = await Promise.all(
-    Array.from({ length: pages }, (_, i) =>
-      api.discover(country, providerId, { page: i + 1 }).catch(() => [] as Movie[]),
-    ),
-  );
-  const best = pickBest(lists.flat(), profile, excluded);
-  if (!best) return null;
-  // enrich with credits/keywords for a more accurate final check
-  return best;
+  const candidates = new Map<number, Movie>();
+  for (let first = 1; first <= LAST_PAGE; first += PAGES_PER_BATCH) {
+    const pages = Array.from({ length: PAGES_PER_BATCH }, (_, i) => first + i).filter(
+      (page) => page <= LAST_PAGE,
+    );
+    let lists: Movie[][];
+    try {
+      lists = await settledLists(pages.map((page) => api.discover(country, providerId, { page })));
+    } catch (error) {
+      if (candidates.size) break; // recommend from what did load
+      throw error;
+    }
+    for (const m of lists.flat()) if (!excluded.has(m.id)) candidates.set(m.id, m);
+    if (candidates.size >= MIN_CANDIDATES || lists.some((l) => !l.length)) break;
+  }
+  const finalists = rank([...candidates.values()], profile).slice(0, FINALISTS);
+  // Lists only bring genres, year and language; the profile also knows directors, cast and keywords.
+  const detailed = await Promise.all(finalists.map((m) => api.details(m.id).catch(() => m)));
+  return rank(detailed, profile)[0] ?? null;
 }
 
 /** Record a swipe: persists it and updates the taste profile. */
