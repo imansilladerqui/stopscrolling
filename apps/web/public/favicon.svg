@@ -1,13 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ff3d5a"/>
-      <stop offset="1" stop-color="#ff8a3d"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="15" fill="url(#g)"/>
-  <!-- clapperboard stripe -->
-  <path d="M10 20 L50 12 L53 22 L13 30 Z" fill="#0b0b10" opacity=".28"/>
-  <!-- play -->
-  <path d="M25 29 L25 51 L44 40 Z" fill="#fff"/>
+  <rect width="64" height="64" rx="10" fill="#f8f1d3"/>
+  <path d="M0 14.500h64M0 49.500h64" stroke="#17130a" stroke-width="3" opacity=".35"/>
+  <path d="M23 18v28l24-14z" fill="#17130a"/>
 </svg>

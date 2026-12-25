@@ -25,8 +25,9 @@ export function updateProfile(
   profile: TasteProfile,
   m: Movie | MovieDetails,
   dir: SwipeDirection,
+  strength = 1,
 ): TasteProfile {
-  const sign = dir === 'like' ? 1 : -1;
+  const sign = dir === 'like' ? strength : -strength;
   const next = { ...profile };
   for (const [k, w] of features(m)) next[k] = (next[k] ?? 0) + sign * w;
   return next;

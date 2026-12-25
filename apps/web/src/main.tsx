@@ -1,3 +1,4 @@
+import '@fontsource-variable/archivo/wght.css';
 import { createRoot } from 'react-dom/client';
 import { KVStorage, TmdbClient } from '@stopscrolling/core';
 import { App } from './App';

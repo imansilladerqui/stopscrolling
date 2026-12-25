@@ -18,8 +18,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'any',
-        background_color: '#0b0b10',
-        theme_color: '#0b0b10',
+        background_color: '#0f2a26',
+        theme_color: '#0f2a26',
         categories: ['entertainment', 'lifestyle'],
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -33,6 +33,11 @@ export default defineConfig({
         ],
       },
       workbox: {
+        globPatterns: [
+          '**/*.{js,css,html}',
+          '**/archivo-cartelera-*.woff2',
+          '**/archivo-latin-wght-*.woff2',
+        ],
         navigateFallbackDenylist: [/^\/api\//],
         navigateFallback: '/index.html',
         runtimeCaching: [

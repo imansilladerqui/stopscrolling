@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import {
   Linking,
   ActivityIndicator,
+  Dimensions,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,21 +16,27 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Picker } from '@react-native-picker/picker';
-import { LinearGradient } from 'expo-linear-gradient';
 import {
   KVStorage,
   Session,
   TmdbClient,
   LANDING,
   ERRORS,
+  RECOMMEND,
   SETUP,
+  SWIPE,
   detectCountryFromRuntime,
   posterUrl,
+  titleSize,
   watchLink,
   type Country,
+  type Movie,
   type Provider,
 } from '@stopscrolling/core';
-import { NoPoster, SwipeCard } from './SwipeCard';
+import cartelera from '../assets/fonts/ArchivoCartelera.ttf';
+import { Cross, Heart, Logo } from './Icons';
+import { Meta, NoPoster, SwipeCard } from './SwipeCard';
+import { C, DISPLAY } from './theme';
 
 const key = process.env.EXPO_PUBLIC_TMDB_KEY ?? '';
 const apiUrl = process.env.EXPO_PUBLIC_API_URL; // e.g. https://tu-app.vercel.app/api/tmdb (keeps the key on the server)
@@ -35,17 +44,7 @@ const configured = !!(key || apiUrl);
 const api = new TmdbClient(apiUrl ? { proxyUrl: apiUrl } : key);
 const store = new KVStorage(AsyncStorage);
 
-const C = {
-  bg: '#0b0b10',
-  surface: '#17171f',
-  surface2: '#21212c',
-  text: '#f5f5f7',
-  muted: '#9a9aa8',
-  accent: '#ff3d5a',
-  accent2: '#ff8a3d',
-  // Text on the gradient: white would not reach the minimum contrast.
-  onAccent: '#16060a',
-};
+const SIGN = { short: 44, medium: 34, long: 24 };
 
 function Btn({
   label,
@@ -60,40 +59,35 @@ function Btn({
   disabled?: boolean;
   style?: object;
 }) {
-  const inner = <Text style={[s.btnText, !secondary && { color: C.onAccent }]}>{label}</Text>;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled }}
-      style={[{ opacity: disabled ? 0.35 : 1 }, style]}
+      style={({ pressed }) => [
+        s.btn,
+        secondary ? s.btn2 : { backgroundColor: disabled ? C.surface2 : C.accent },
+        pressed && s.pressed,
+        style,
+      ]}
     >
-      {secondary ? (
-        <View style={[s.btn, s.btn2]}>{inner}</View>
-      ) : (
-        <LinearGradient
-          colors={[C.accent, C.accent2]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={s.btn}
-        >
-          {inner}
-        </LinearGradient>
-      )}
+      <Text style={[s.btnText, { color: secondary ? C.text : disabled ? C.muted : C.ink }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 function Round({
-  icon,
   label,
-  color,
+  yes,
+  children,
   onPress,
 }: {
-  icon: string;
   label: string;
-  color: string;
+  yes?: boolean;
+  children: ReactNode;
   onPress: () => void;
 }) {
   return (
@@ -101,14 +95,37 @@ function Round({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [s.round, pressed && { transform: [{ scale: 0.92 }] }]}
+      style={({ pressed }) => [s.round, yes && s.roundYes, pressed && s.pressed]}
     >
-      <Text style={[s.roundText, { color }]}>{icon}</Text>
+      {children}
     </Pressable>
   );
 }
 
+/** The lit cinema sign: it announces the app first, and then your movie. */
+function Sign({ lead, title }: { lead?: string; title: string }) {
+  return (
+    <View style={s.sign}>
+      <View style={s.signRail} />
+      <View style={s.signBody}>
+        {lead && <Text style={s.signLead}>{lead}</Text>}
+        <Text
+          accessibilityRole="header"
+          maxFontSizeMultiplier={1.4}
+          style={[s.signTitle, { fontSize: SIGN[titleSize(title)] }]}
+        >
+          {title}
+        </Text>
+      </View>
+      <View style={s.signRail} />
+    </View>
+  );
+}
+
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    [DISPLAY]: cartelera,
+  });
   const session = useMemo(() => new Session(api, store), []);
   const phase = useSyncExternalStore(
     (cb) => session.subscribe(cb),
@@ -118,24 +135,23 @@ export default function App() {
     if (configured) void session.start();
   }, [session]);
 
+  if (!fontsLoaded && !fontError) return <View style={s.root} />;
   return (
     <SafeAreaProvider>
       <SafeAreaView style={s.root}>
         <StatusBar style="light" />
         <View style={s.header}>
           <View style={s.logoRow}>
-            <LinearGradient colors={[C.accent, C.accent2]} style={s.logoIcon}>
-              <Text>🎬</Text>
-            </LinearGradient>
+            <Logo />
             <Text style={s.logo}>Stop Scrolling</Text>
           </View>
           {phase.name === 'recommend' && (
             <Pressable
               accessibilityRole="button"
               onPress={() => session.changeSettings()}
-              style={s.chip}
+              hitSlop={8}
             >
-              <Text style={s.chipText}>Cambiar plataforma</Text>
+              <Text style={s.chipText}>{RECOMMEND.change}</Text>
             </Pressable>
           )}
         </View>
@@ -165,16 +181,17 @@ export default function App() {
 
         {phase.name === 'onboarding' && (
           <>
-            <View>
-              <Text style={s.h2}>¿Te gusta?</Text>
-              <Text style={s.sub}>
-                Deslizá a la derecha si sí, a la izquierda si no · {phase.index + 1} de{' '}
-                {phase.deck.length}
+            <View style={s.question}>
+              <Text accessibilityRole="header" style={s.h2}>
+                {SWIPE.title}
+              </Text>
+              <Text style={s.count}>
+                {phase.index + 1} de {phase.deck.length}
               </Text>
             </View>
             <View style={s.dots}>
               {phase.deck.map((_, i) => (
-                <View key={i} style={[s.dot, i < phase.index && { backgroundColor: C.accent }]} />
+                <View key={i} style={[s.dot, i < phase.index && s.dotDone]} />
               ))}
             </View>
             <View style={{ flex: 1 }}>
@@ -185,109 +202,93 @@ export default function App() {
               />
             </View>
             <View style={s.actions}>
-              <Round
-                icon="✕"
-                label="No me gusta"
-                color="#fb7185"
-                onPress={() => session.swipe('dislike')}
-              />
+              <Round label={SWIPE.dislike} onPress={() => session.swipe('dislike')}>
+                <Cross size={28} color={C.text} />
+              </Round>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="No la vi"
                 onPress={() => session.swipe('skip')}
-                style={s.pill}
+                style={({ pressed }) => [s.pill, pressed && s.pressed]}
               >
-                <Text style={s.pillText}>🙈 No la vi</Text>
+                <Text style={s.pillText}>{SWIPE.skip}</Text>
               </Pressable>
-              <Round
-                icon="♥"
-                label="Me gusta"
-                color="#34d399"
-                onPress={() => session.swipe('like')}
-              />
+              <Round yes label={SWIPE.like} onPress={() => session.swipe('like')}>
+                <Heart size={30} color={C.ink} />
+              </Round>
             </View>
           </>
         )}
 
-        {phase.name === 'recommend' && (
-          <ScrollView
-            contentContainerStyle={{ gap: 14, paddingBottom: 8 }}
-            showsVerticalScrollIndicator={false}
-          >
-            {phase.movie ? (
-              <>
-                <View style={s.tag}>
-                  <Text style={s.tagText}>✨ Elegida para vos</Text>
-                </View>
+        {phase.name === 'recommend' && phase.movie && (
+          <>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ gap: 16, paddingBottom: 8 }}
+              showsVerticalScrollIndicator={false}
+            >
+              <Sign lead={RECOMMEND.lead} title={phase.movie.title} />
+              <View style={s.poster}>
                 {phase.movie.posterPath ? (
                   <Image
                     source={{ uri: posterUrl(phase.movie.posterPath)! }}
-                    style={s.poster}
+                    style={StyleSheet.absoluteFill}
                     resizeMode="cover"
                   />
                 ) : (
-                  <View style={[s.poster, { overflow: 'hidden' }]}>
-                    <NoPoster />
-                  </View>
+                  <NoPoster />
                 )}
-                <Text style={s.recTitle}>{phase.movie.title}</Text>
-                <Text style={s.muted}>
-                  {phase.movie.year ? `${phase.movie.year}  ·  ` : ''}★{' '}
-                  {phase.movie.voteAverage.toFixed(1)}
-                </Text>
-                <Text style={s.muted}>{phase.movie.overview}</Text>
-                {session.settings &&
-                  (() => {
-                    const l = watchLink(
-                      phase.movie!,
-                      session.settings!.providerId,
-                      session.settings!.country,
-                    );
-                    return (
-                      <Btn
-                        secondary
-                        label={`▶ ${l.label}`}
-                        onPress={() => void Linking.openURL(l.url)}
-                      />
-                    );
-                  })()}
-                <View style={s.row}>
-                  <Btn
-                    secondary
-                    label="👁 Ya la vi"
-                    onPress={() => session.watched()}
-                    style={{ flex: 1 }}
-                  />
-                  <Btn
-                    secondary
-                    label="🙈 No la vi"
-                    onPress={() => session.notSeen()}
-                    style={{ flex: 1 }}
-                  />
-                </View>
-                <View style={s.row}>
-                  <Btn
-                    secondary
-                    label="👎 No me interesa"
-                    onPress={() => session.skip()}
-                    style={{ flex: 1 }}
-                  />
-                  <Btn label="♥ La veo" onPress={() => session.like()} style={{ flex: 1 }} />
-                </View>
-              </>
-            ) : (
-              <View style={s.center}>
-                <Text style={s.h2}>Listo 🎉</Text>
-                <Text style={s.muted}>
-                  No hay más películas para recomendarte en esta plataforma.
-                </Text>
               </View>
-            )}
-          </ScrollView>
+              <Meta movie={phase.movie} />
+              {!!phase.movie.overview && <Text style={s.overview}>{phase.movie.overview}</Text>}
+            </ScrollView>
+            {/* Outside the scroll: what to do is always in sight. */}
+            <View style={{ gap: 10 }}>
+              {phase.chosen && (
+                <Text accessibilityLiveRegion="polite" style={s.count}>
+                  {RECOMMEND.chosen}
+                </Text>
+              )}
+              <Watch session={session} movie={phase.movie} />
+              <View style={s.row}>
+                <Btn
+                  secondary
+                  label={RECOMMEND.watched}
+                  onPress={() => session.watched()}
+                  style={{ flex: 1 }}
+                />
+                <Btn
+                  secondary
+                  label={RECOMMEND.another}
+                  onPress={() => session.another()}
+                  style={{ flex: 1 }}
+                />
+              </View>
+            </View>
+          </>
+        )}
+        {phase.name === 'recommend' && !phase.movie && (
+          <View style={s.center}>
+            <Text style={s.h2}>Listo</Text>
+            <Text style={s.muted}>{RECOMMEND.end}</Text>
+          </View>
         )}
         <Text style={s.footer}>Datos de TMDB · Disponibilidad por JustWatch</Text>
       </SafeAreaView>
     </SafeAreaProvider>
+  );
+}
+
+function Watch({ session, movie }: { session: Session; movie: Movie }) {
+  if (!session.settings) return null;
+  const { label, url } = watchLink(movie, session.settings.providerId, session.settings.country);
+  return (
+    <Btn
+      label={label}
+      onPress={() => {
+        void Linking.openURL(url);
+        void session.watch();
+      }}
+    />
   );
 }
 
@@ -299,6 +300,7 @@ function Setup({ session }: { session: Session }) {
 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [choosing, setChoosing] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -337,25 +339,8 @@ function Setup({ session }: { session: Session }) {
 
   return (
     <ScrollView contentContainerStyle={{ gap: 18 }} showsVerticalScrollIndicator={false}>
-      <View>
-        <Text style={[s.h2, { fontSize: 30 }]}>{LANDING.title}</Text>
-        <Text style={s.sub}>{LANDING.subtitle}</Text>
-        <View style={{ gap: 10, marginTop: 18 }}>
-          {LANDING.steps.map((st, i) => (
-            <View key={i} style={s.step}>
-              <View style={s.stepIcon}>
-                <Text style={{ fontSize: 20 }}>{st.icon}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.stepTitle}>
-                  {i + 1}. {st.title}
-                </Text>
-                <Text style={s.stepText}>{st.text}</Text>
-              </View>
-            </View>
-          ))}
-        </View>
-      </View>
+      <Sign title={LANDING.title} />
+      <Text style={s.muted}>{LANDING.subtitle}</Text>
       {status === 'error' ? (
         <View style={{ gap: 14 }}>
           <Text style={s.muted}>{ERRORS.setup}</Text>
@@ -364,28 +349,44 @@ function Setup({ session }: { session: Session }) {
       ) : (
         <>
           <View>
-            <Text style={s.label}>PAÍS</Text>
-            <View style={s.picker}>
-              <Picker
-                selectedValue={country}
-                onValueChange={(v) => {
-                  setCountry(v);
-                  setProvider(null);
-                  setProviders([]);
-                  setStatus('loading');
-                }}
-                dropdownIconColor="#fff"
-                style={{ color: '#fff' }}
-                itemStyle={{ color: '#fff' }}
+            <Text style={s.label}>País</Text>
+            {/* On iOS the picker is a tall wheel: it opens only when it is needed. */}
+            {Platform.OS === 'ios' && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: choosing }}
+                onPress={() => setChoosing((open) => !open)}
+                style={[s.picker, s.country]}
               >
-                {countries.map((c) => (
-                  <Picker.Item key={c.code} label={c.name} value={c.code} />
-                ))}
-              </Picker>
-            </View>
+                <Text style={s.pname}>
+                  {countries.find((c) => c.code === country)?.name ?? country}
+                </Text>
+                <Text style={s.chipText}>{choosing ? 'Listo' : 'Cambiar'}</Text>
+              </Pressable>
+            )}
+            {(Platform.OS !== 'ios' || choosing) && (
+              <View style={s.picker}>
+                <Picker
+                  selectedValue={country}
+                  onValueChange={(v) => {
+                    setCountry(v);
+                    setProvider(null);
+                    setProviders([]);
+                    setStatus('loading');
+                  }}
+                  dropdownIconColor={C.text}
+                  style={{ color: C.text }}
+                  itemStyle={{ color: C.text }}
+                >
+                  {countries.map((c) => (
+                    <Picker.Item key={c.code} label={c.name} value={c.code} />
+                  ))}
+                </Picker>
+              </View>
+            )}
           </View>
           <View>
-            <Text style={s.label}>PLATAFORMA</Text>
+            <Text style={s.label}>Plataforma</Text>
             {status === 'loading' && <Text style={s.muted}>{SETUP.loading}</Text>}
             {status === 'ready' && !providers.length && (
               <Text style={s.muted}>{SETUP.noProviders}</Text>
@@ -405,7 +406,7 @@ function Setup({ session }: { session: Session }) {
                       style={s.plogo}
                     />
                   )}
-                  <Text style={s.pname} numberOfLines={1}>
+                  <Text style={s.pname} numberOfLines={2}>
                     {p.name}
                   </Text>
                 </Pressable>
@@ -423,105 +424,122 @@ function Setup({ session }: { session: Session }) {
       {session.canCancelSettings && (
         <Btn secondary label={SETUP.back} onPress={() => session.cancelSettings()} />
       )}
+      <View style={{ gap: 12, marginTop: 8 }}>
+        {LANDING.steps.map((step, i) => (
+          <View key={step.title} style={{ flexDirection: 'row', gap: 12 }}>
+            <Text style={s.stepNumber}>{i + 1}.</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.pillText}>{step.title}</Text>
+              <Text style={s.muted}>{step.text}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg, paddingHorizontal: 20, paddingTop: 8, gap: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  logoIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
+  header: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  logoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logo: { color: C.text, fontFamily: DISPLAY, fontSize: 24 },
+  chipText: { color: C.text, fontSize: 14, textDecorationLine: 'underline' },
+  sign: { backgroundColor: C.sign, borderRadius: 4, paddingVertical: 4, gap: 2 },
+  signRail: {
+    height: 5,
+    borderTopWidth: 1.5,
+    borderBottomWidth: 1.5,
+    borderColor: C.ink,
+    opacity: 0.45,
+  },
+  signBody: { paddingHorizontal: 16, paddingVertical: 8 },
+  signLead: { color: C.ink, fontSize: 16, fontWeight: '600' },
+  signTitle: { color: C.ink, fontFamily: DISPLAY, textTransform: 'uppercase' },
+  h2: { color: C.text, fontFamily: DISPLAY, fontSize: 36 },
+  question: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  count: { color: C.text, fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  label: { color: C.text, fontSize: 15, fontWeight: '600', marginBottom: 6 },
+  muted: { color: C.muted, fontSize: 15, lineHeight: 22 },
+  overview: { color: C.text, fontSize: 16, lineHeight: 24 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
+  row: { flexDirection: 'row', gap: 10 },
+  btn: {
+    minHeight: 52,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logo: { color: C.text, fontSize: 20, fontWeight: '800' },
-  chip: {
-    backgroundColor: C.surface,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  chipText: { color: C.muted, fontSize: 13 },
-  h2: { color: C.text, fontSize: 26, fontWeight: '800' },
-  sub: { color: C.muted, fontSize: 14, marginTop: 6 },
-  label: { color: C.muted, fontSize: 12, letterSpacing: 1, marginBottom: 8 },
-  muted: { color: C.muted, fontSize: 14, lineHeight: 21 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  row: { flexDirection: 'row', gap: 10 },
-  btn: { paddingVertical: 15, borderRadius: 16, alignItems: 'center' },
-  btn2: { backgroundColor: C.surface },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  picker: { backgroundColor: C.surface, borderRadius: 14, overflow: 'hidden' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  btn2: { borderWidth: 2, borderColor: C.line },
+  btnText: { fontWeight: '700', fontSize: 17, textAlign: 'center' },
+  pressed: { transform: [{ scale: 0.97 }] },
+  picker: { borderWidth: 2, borderColor: C.line, borderRadius: 8, overflow: 'hidden' },
+  country: { flexDirection: 'row', alignItems: 'center', minHeight: 48, padding: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
   platform: {
-    width: '48%',
+    width: '48.8%',
+    minHeight: 56,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     backgroundColor: C.surface,
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
+    borderRadius: 8,
+    padding: 6,
+    borderWidth: 3,
+    borderColor: C.surface,
   },
-  platformOn: { borderColor: C.accent, backgroundColor: '#2a1620' },
-  plogo: { width: 40, height: 40, borderRadius: 10, backgroundColor: C.surface2 },
-  pname: { color: C.text, fontWeight: '600', fontSize: 14, flex: 1 },
-  step: {
-    flexDirection: 'row',
-    gap: 14,
-    backgroundColor: C.surface,
-    borderRadius: 16,
-    padding: 14,
-  },
-  stepIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: C.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stepTitle: { color: C.text, fontWeight: '700', fontSize: 15 },
-  stepText: { color: C.muted, fontSize: 13, lineHeight: 19, marginTop: 3 },
-  dots: { flexDirection: 'row', gap: 5 },
-  dot: { flex: 1, height: 4, borderRadius: 4, backgroundColor: C.surface2 },
+  platformOn: { borderColor: C.accent },
+  plogo: { width: 40, height: 40, borderRadius: 6 },
+  pname: { color: C.text, fontWeight: '600', fontSize: 15, flex: 1 },
+  stepNumber: { color: C.accent, fontFamily: DISPLAY, fontSize: 20, width: 20 },
+  dots: { flexDirection: 'row', gap: 4 },
+  dot: { flex: 1, height: 6, borderRadius: 1, borderWidth: 1.5, borderColor: C.line },
+  dotDone: { backgroundColor: C.accent, borderColor: C.accent },
   actions: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
-    paddingBottom: 4,
+    gap: 18,
   },
   pill: {
-    backgroundColor: C.surface,
+    minHeight: 48,
     borderRadius: 999,
+    borderWidth: 2,
+    borderColor: C.line,
     paddingHorizontal: 18,
-    paddingVertical: 14,
+    justifyContent: 'center',
   },
-  pillText: { color: C.text, fontWeight: '600', fontSize: 14 },
+  pillText: { color: C.text, fontWeight: '600', fontSize: 16 },
   round: {
-    width: 66,
-    height: 66,
-    borderRadius: 33,
-    backgroundColor: C.surface,
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 2,
+    borderColor: C.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  roundText: { fontSize: 28 },
-  tag: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#ffffff1a',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  roundYes: { backgroundColor: C.accent, borderColor: C.accent },
+  poster: {
+    height: Math.min(440, Dimensions.get('window').height * 0.4),
+    aspectRatio: 2 / 3,
+    alignSelf: 'center',
+    borderRadius: 8,
+    overflow: 'hidden',
+    backgroundColor: C.surface,
   },
-  tagText: { color: C.text, fontSize: 12, fontWeight: '600' },
-  poster: { width: '100%', aspectRatio: 2 / 3, borderRadius: 26 },
-  recTitle: { color: C.text, fontSize: 24, fontWeight: '800' },
-  footer: { color: C.muted, fontSize: 11, textAlign: 'center' },
+  footer: { color: C.muted, fontSize: 12, textAlign: 'center' },
 });

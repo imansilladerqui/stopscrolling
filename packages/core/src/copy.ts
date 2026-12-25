@@ -2,23 +2,11 @@
 export const LANDING = {
   title: 'Dejá de scrollear. Mirá algo bueno.',
   subtitle:
-    'Elegís una plataforma, nos decís qué te gusta con un swipe, y te recomendamos una sola película para ver hoy.',
+    'Te recomendamos una sola película para hoy, según tus gustos y lo que hay en tu plataforma.',
   steps: [
-    {
-      icon: '📍',
-      title: 'Elegí tu país y plataforma',
-      text: 'Solo te mostramos películas que están disponibles ahí.',
-    },
-    {
-      icon: '👆',
-      title: 'Deslizá 10 películas',
-      text: '♥ me gusta · ✕ no me gusta · 🙈 no la vi (esa no cuenta para tus gustos).',
-    },
-    {
-      icon: '✨',
-      title: 'Recibí tu recomendación',
-      text: 'Si ya la viste, marcala y no te la sugerimos más. Cada respuesta afina tus gustos.',
-    },
+    { title: 'Elegí dónde mirás', text: 'Solo salen películas disponibles en tu plataforma.' },
+    { title: 'Respondé 10 películas', text: 'Me gusta, no me gusta o no la vi.' },
+    { title: 'Recibí una para hoy', text: 'Si ya la viste o no te convence, pedís otra.' },
   ],
 } as const;
 
@@ -35,3 +23,25 @@ export const SETUP = {
   restart:
     'Si cambiás de país o plataforma, volvés a deslizar 10 películas. Las que ya viste no se sugieren de nuevo.',
 } as const;
+
+export const SWIPE = {
+  title: '¿Te gusta?',
+  hint: 'Deslizá la tarjeta o usá los botones.',
+  like: 'Me gusta',
+  dislike: 'No me gusta',
+  skip: 'No la vi',
+} as const;
+
+export const RECOMMEND = {
+  /** Read together with the title: "Hoy mirá / Mula". */
+  lead: 'Hoy mirá',
+  watched: 'Ya la vi',
+  another: 'Otra',
+  chosen: 'La sumamos a tus gustos. ¡Que la disfrutes!',
+  change: 'Cambiar plataforma',
+  end: 'No hay más películas para recomendarte en esta plataforma.',
+} as const;
+
+/** Long titles need smaller letters to fit on the sign. */
+export const titleSize = (title: string): 'short' | 'medium' | 'long' =>
+  title.length <= 22 ? 'short' : title.length <= 48 ? 'medium' : 'long';

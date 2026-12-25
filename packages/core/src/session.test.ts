@@ -136,27 +136,41 @@ describe('Session recommendations', () => {
     expect(await store.getProfile()).toEqual(before);
   });
 
-  it('"No la vi" dismisses without changing the profile', async () => {
+  it('"Otra" never suggests it again, and weighs half as much as a dislike', async () => {
     const { s, store } = await inRecommend();
     const first = current(s)!;
-    const before = await store.getProfile();
-    await s.notSeen();
+    const key = `g:${first.genreIds[0]}`;
+    const before = (await store.getProfile())[key];
+    await s.another();
     expect(current(s)?.id).not.toBe(first.id);
-    expect(await store.getProfile()).toEqual(before);
+    expect((await store.getProfile())[key]).toBe(before - 0.5);
+    expect((await store.getSwipes()).at(-1)).toEqual({ movieId: first.id, direction: 'skip' });
   });
 
-  it('"No me interesa" lowers the genre weight; "La veo" raises it', async () => {
+  it('leaving to watch it counts as one like and keeps the movie on screen', async () => {
     const { s, store } = await inRecommend();
-    const m = current(s)!;
-    const key = `g:${m.genreIds[0]}`;
-    const before = (await store.getProfile())[key] ?? 0;
-    await s.skip();
-    expect((await store.getProfile())[key]).toBeLessThan(before);
-    const m2 = current(s)!;
-    const key2 = `g:${m2.genreIds[0]}`;
-    const before2 = (await store.getProfile())[key2] ?? 0;
-    await s.like();
-    expect((await store.getProfile())[key2]).toBeGreaterThan(before2);
+    const movie = current(s)!;
+    const key = `g:${movie.genreIds[0]}`;
+    const before = (await store.getProfile())[key];
+    await s.watch();
+    await s.watch();
+    expect(s.phase).toEqual({ name: 'recommend', movie, chosen: true });
+    expect((await store.getProfile())[key]).toBe(before + 1);
+    expect(await store.getSwipes()).toHaveLength(11);
+
+    await s.another(); // changing your mind does not undo it
+    expect(current(s)?.id).not.toBe(movie.id);
+    expect(await store.getSwipes()).toHaveLength(11);
+    expect((await store.getProfile())[key]).toBe(before + 1);
+  });
+
+  it('does nothing when there is no recommendation on screen', async () => {
+    const { s, store } = await started();
+    await s.watch();
+    await s.another();
+    await s.watched();
+    expect(s.phase.name).toBe('setup');
+    expect(await store.getSwipes()).toEqual([]);
   });
 
   it('never repeats a movie across many recommendations', async () => {
@@ -167,7 +181,7 @@ describe('Session recommendations', () => {
       if (!m) break;
       expect(seen.has(m.id)).toBe(false);
       seen.add(m.id);
-      await s.notSeen();
+      await s.another();
     }
     expect(seen.size).toBe(15);
   });

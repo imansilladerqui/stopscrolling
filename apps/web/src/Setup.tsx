@@ -10,6 +10,7 @@ import {
   type Session,
   type TmdbClient,
 } from '@stopscrolling/core';
+import { Sign } from './Sign';
 
 type Load<T> = { status: 'loading' | 'error' } | { status: 'ready'; items: T[] };
 
@@ -66,25 +67,12 @@ export function Setup({
   return (
     <div className="view setup">
       <section className="landing">
-        <h1 ref={titleRef} tabIndex={-1}>
-          {LANDING.title}
-        </h1>
+        <Sign size="medium">
+          <h1 ref={titleRef} tabIndex={-1}>
+            {LANDING.title}
+          </h1>
+        </Sign>
         <p className="sub">{LANDING.subtitle}</p>
-        <ol className="steps">
-          {LANDING.steps.map((st, i) => (
-            <li key={st.title}>
-              <span className="step-ico" aria-hidden="true">
-                {st.icon}
-              </span>
-              <div>
-                <strong>
-                  {i + 1}. {st.title}
-                </strong>
-                <p>{st.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
       </section>
       <div className="panel">
         {failed || providers.status === 'error' ? (
@@ -158,6 +146,14 @@ export function Setup({
           </button>
         )}
       </div>
+      <ol className="steps">
+        {LANDING.steps.map((step) => (
+          <li key={step.title}>
+            <strong>{step.title}</strong>
+            <span>{step.text}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

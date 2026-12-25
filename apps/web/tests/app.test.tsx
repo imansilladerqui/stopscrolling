@@ -7,6 +7,7 @@ import {
   ERRORS,
   LANDING,
   MemoryStorage,
+  RECOMMEND,
   SETUP,
   type Movie,
   type TmdbClient,
@@ -126,16 +127,16 @@ describe('answering the 10 movies', () => {
   ])('%s: with the button and with the keyboard', async (name, key, direction) => {
     const { store } = await open(0);
     await userEvent.click(button(name));
-    await screen.findByText(/Película 2 de 10/);
+    await screen.findByText('2 de 10');
     fireEvent.keyDown(window, { key });
-    await screen.findByText(/Película 3 de 10/);
+    await screen.findByText('3 de 10');
     expect((await store.getSwipes()).map((s) => s.direction)).toEqual([direction, direction]);
   });
 
   it('counts one answer when a key is pressed several times', async () => {
     const { store } = await open(0);
     for (let i = 0; i < 3; i++) fireEvent.keyDown(window, { key: 'ArrowRight' });
-    await screen.findByText(/Película 2 de 10/);
+    await screen.findByText('2 de 10');
     expect(await store.getSwipes()).toHaveLength(1);
   });
 
@@ -147,28 +148,30 @@ describe('answering the 10 movies', () => {
     fireEvent.keyDown(window, { key: 'a' });
     await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(await store.getSwipes()).toEqual([]);
-    expect(screen.getByText(/Película 1 de 10/)).toBeInTheDocument();
+    expect(screen.getByText('1 de 10')).toBeInTheDocument();
   });
 
-  const drag = (to: number, end: 'pointerUp' | 'pointerCancel' = 'pointerUp') => {
-    fireEvent.pointerDown(card(), { clientX: 200, button: 0, isPrimary: true });
-    fireEvent.pointerMove(card(), { clientX: 200 + to });
+  const drag = (to: number, end: 'pointerUp' | 'pointerCancel' = 'pointerUp', up = 0) => {
+    fireEvent.pointerDown(card(), { clientX: 200, clientY: 400, button: 0, isPrimary: true });
+    fireEvent.pointerMove(card(), { clientX: 200 + to, clientY: 400 - up });
     fireEvent[end](card());
   };
 
   it.each([
-    [150, 'like'],
-    [-150, 'dislike'],
-  ])('dragging the card %i px is a %s', async (to, direction) => {
+    [150, 0, 'like'],
+    [-150, 0, 'dislike'],
+    [0, 150, 'skip'],
+  ])('dragging the card %i px across and %i up is a %s', async (to, up, direction) => {
     const { store } = await open(0);
-    drag(to);
-    await screen.findByText(/Película 2 de 10/);
+    drag(to, 'pointerUp', up);
+    await screen.findByText('2 de 10');
     expect((await store.getSwipes())[0].direction).toBe(direction);
   });
 
   it('puts the card back after a short or interrupted drag', async () => {
     const { store } = await open(0);
-    drag(60);
+    drag(30);
+    drag(0, 'pointerUp', -200); // down
     expect(card().style.transform).toContain('translate(0px');
     drag(300, 'pointerCancel');
     expect(card().style.transform).toContain('translate(0px');
@@ -198,7 +201,7 @@ describe('answering the 10 movies', () => {
     const behind = document.querySelector<HTMLElement>('.next')!.style.backgroundImage;
     expect(behind).toContain('image.tmdb.org');
     await userEvent.click(button('Me gusta'));
-    await screen.findByText(/Película 2 de 10/);
+    await screen.findByText('2 de 10');
     expect(card().style.backgroundImage).toBe(behind);
     expect(button('Me gusta')).toHaveFocus();
   });
@@ -208,7 +211,7 @@ describe('answering the 10 movies', () => {
     const { store } = await open(0);
     await userEvent.click(button('Me gusta'));
     expect(await store.getSwipes()).toEqual([]);
-    await screen.findByText(/Película 2 de 10/);
+    await screen.findByText('2 de 10');
   });
 });
 
@@ -230,19 +233,32 @@ describe('the recommendation', () => {
   });
 
   it.each([
-    ['La veo', { direction: 'like' }],
-    ['No la vi', { direction: 'skip' }],
-    ['No me interesa', { direction: 'dislike' }],
-    ['Ya la vi', undefined],
-  ])('%s saves the answer and shows another until the end', async (name, saved) => {
+    ['Otra', { movieId: 1, direction: 'skip' }, []],
+    ['Ya la vi', undefined, [1]],
+  ])('%s saves the answer and shows another until the end', async (name, swipe, watched) => {
     const { store } = await open(10);
     await userEvent.click(button(name));
     await screen.findByRole('heading', { name: 'Película 2' });
-    expect((await store.getSwipes())[10]).toEqual(saved && { movieId: 1, ...saved });
-    expect(await store.getWatched()).toEqual(saved ? [] : [1]);
+    expect((await store.getSwipes())[10]).toEqual(swipe);
+    expect(await store.getWatched()).toEqual(watched);
     expect(document.querySelector('.hero img')).toBeNull(); // it has no poster
     await userEvent.click(button(name));
-    expect(await screen.findByText(/No hay más películas/)).toBeInTheDocument();
+    expect(await screen.findByText(RECOMMEND.end)).toBeInTheDocument();
+  });
+
+  it('keeps the movie on screen when the user leaves to watch it', async () => {
+    const { store } = await open(10);
+    fireEvent.click(screen.getByRole('link', { name: /Ver en Netflix/ }));
+    expect(await screen.findByText(RECOMMEND.chosen)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Película 1' })).toBeInTheDocument();
+    expect((await store.getSwipes())[10]).toEqual({ movieId: 1, direction: 'like' });
+  });
+
+  it('does not show a rating of zero, or an empty synopsis', async () => {
+    const plain = movie(1, { voteAverage: 0, overview: '' });
+    await open(10, fakeApi({ discover: async () => [plain], details: async () => plain }));
+    expect(document.querySelector('.meta')).toHaveTextContent(/^2020$/);
+    expect(document.querySelector('.rec-text p')).toBeNull();
   });
 
   it('can go back from changing platform', async () => {
