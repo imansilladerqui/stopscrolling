@@ -2,7 +2,13 @@ import type { Movie, Settings, SwipeDirection } from '../types';
 import type { TmdbClient } from '../tmdb/client';
 import type { StorageRepository } from '../storage/types';
 import { ERRORS } from '../copy';
-import { markWatched, nextRecommendation, onboardingDeck, recordSwipe } from './recommend';
+import {
+  markWatched,
+  nextRecommendation,
+  onboardingDeck,
+  recordPass,
+  recordSwipe,
+} from './recommend';
 
 export const DECK_SIZE = 10;
 
@@ -10,7 +16,8 @@ export type Phase =
   | { name: 'loading' }
   | { name: 'setup' }
   | { name: 'onboarding'; deck: Movie[]; index: number }
-  | { name: 'recommend'; movie: Movie | null }
+  /** `chosen`: the user already left to watch it. */
+  | { name: 'recommend'; movie: Movie | null; chosen?: boolean }
   | { name: 'error'; message: string };
 
 /** UI-agnostic flow controller shared by web and mobile. */
@@ -110,29 +117,22 @@ export class Session {
     });
   }
 
-  /** "No la vi": dismiss without an opinion. Never suggested again, taste profile untouched. */
-  notSeen() {
+  /** The user is off to watch it: counts as a like, and the movie stays on screen. */
+  watch() {
     return this.guard(async () => {
-      if (this.phase.name !== 'recommend' || !this.phase.movie) return;
-      await recordSwipe(this.api, this.store, this.phase.movie, 'skip');
-      await this.loadRecommendation();
+      const p = this.phase;
+      if (p.name !== 'recommend' || !p.movie || p.chosen) return;
+      await recordSwipe(this.api, this.store, p.movie, 'like');
+      this.set({ ...p, chosen: true });
     });
   }
 
-  /** "No me interesa": counts as a dislike and keeps refining. */
-  skip() {
+  /** "Otra": not today. Never suggested again, and a mild hint about taste. */
+  another() {
     return this.guard(async () => {
-      if (this.phase.name !== 'recommend' || !this.phase.movie) return;
-      await recordSwipe(this.api, this.store, this.phase.movie, 'dislike');
-      await this.loadRecommendation();
-    });
-  }
-
-  /** Liked the recommendation: reinforce taste and show the next. */
-  like() {
-    return this.guard(async () => {
-      if (this.phase.name !== 'recommend' || !this.phase.movie) return;
-      await recordSwipe(this.api, this.store, this.phase.movie, 'like');
+      const p = this.phase;
+      if (p.name !== 'recommend' || !p.movie) return;
+      if (!p.chosen) await recordPass(this.api, this.store, p.movie);
       await this.loadRecommendation();
     });
   }

@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { posterUrl, type Movie, type SwipeDirection } from '@stopscrolling/core';
+import {
+  SWIPE,
+  SWIPE_DISTANCE,
+  posterUrl,
+  swipeDirection,
+  titleSize,
+  type Movie,
+  type SwipeDirection,
+} from '@stopscrolling/core';
+import { Cross, Heart } from './Icons';
+import { MovieMeta } from './MovieMeta';
 
-const THRESHOLD = 110;
 const EXIT_MS = 220;
 const KEYS: Record<string, SwipeDirection> = {
   ArrowRight: 'like',
@@ -32,7 +41,7 @@ export function SwipeCard({ movie, next, onSwipe }: Props) {
   const [offset, setOffset] = useState(HOME);
   const [dragging, setDragging] = useState(false);
   const [leaving, setLeaving] = useState<SwipeDirection | null>(null);
-  const start = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number; time: number } | null>(null);
 
   // A new movie starts centred. The card that left stays away until then.
   if (shown !== movie.id) {
@@ -75,7 +84,7 @@ export function SwipeCard({ movie, next, onSwipe }: Props) {
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (leaving || !e.isPrimary || e.button !== 0) return;
-    start.current = e.clientX;
+    start.current = { x: e.clientX, y: e.clientY, time: e.timeStamp };
     setDragging(true);
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
@@ -84,13 +93,15 @@ export function SwipeCard({ movie, next, onSwipe }: Props) {
     setDragging(false);
     setOffset(HOME);
   };
-  const onPointerUp = () => {
-    if (start.current === null) return;
-    if (Math.abs(offset.x) > THRESHOLD) fling(offset.x > 0 ? 'like' : 'dislike');
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (!start.current) return;
+    const direction = swipeDirection(offset.x, offset.y, e.timeStamp - start.current.time);
+    if (direction) fling(direction);
     else release();
   };
 
-  const strength = (x: number) => Math.max(0, Math.min(1, x / THRESHOLD));
+  const sideways = Math.abs(offset.x) >= Math.abs(offset.y);
+  const strength = (distance: number) => Math.max(0, Math.min(1, distance / SWIPE_DISTANCE));
   return (
     <>
       <div className="stack">
@@ -104,52 +115,44 @@ export function SwipeCard({ movie, next, onSwipe }: Props) {
           }}
           onPointerDown={onPointerDown}
           onPointerMove={(e) => {
-            if (start.current !== null) setOffset({ x: e.clientX - start.current, y: 0 });
+            const from = start.current;
+            // Down means nothing, so the card does not follow.
+            if (from) setOffset({ x: e.clientX - from.x, y: Math.min(0, e.clientY - from.y) });
           }}
           onPointerUp={onPointerUp}
-          onPointerCancel={() => start.current !== null && release()}
+          onPointerCancel={() => start.current && release()}
         >
           {!movie.posterPath && <NoPoster />}
-          <span aria-hidden="true" className="badge like" style={{ opacity: strength(offset.x) }}>
-            ME GUSTA
-          </span>
-          <span
-            aria-hidden="true"
-            className="badge skip"
-            style={{ opacity: leaving === 'skip' ? 1 : 0 }}
-          >
-            NO LA VI
-          </span>
-          <span aria-hidden="true" className="badge nope" style={{ opacity: strength(-offset.x) }}>
-            NO ME GUSTA
-          </span>
+          <Stamp name="like" opacity={sideways ? strength(offset.x) : 0} />
+          <Stamp name="skip" opacity={sideways ? 0 : strength(-offset.y)} />
+          <Stamp name="dislike" opacity={sideways ? strength(-offset.x) : 0} />
           <div className="info">
-            <h2>{movie.title}</h2>
-            <div className="meta">
-              {movie.year && <span>{movie.year}</span>}
-              <span>★ {movie.voteAverage.toFixed(1)}</span>
-            </div>
-            <p>{movie.overview}</p>
+            <h2 data-size={titleSize(movie.title)}>{movie.title}</h2>
+            <MovieMeta movie={movie} />
+            {movie.overview && <p>{movie.overview}</p>}
           </div>
         </div>
       </div>
       <div className="actions">
-        <button className="round no" aria-label="No me gusta" onClick={() => fling('dislike')}>
-          ✕
+        <button className="round" aria-label={SWIPE.dislike} onClick={() => fling('dislike')}>
+          <Cross size={28} />
         </button>
         <button className="pill" onClick={() => fling('skip')}>
-          <span aria-hidden="true">🙈</span> No la vi
+          {SWIPE.skip}
         </button>
-        <button className="round yes" aria-label="Me gusta" onClick={() => fling('like')}>
-          ♥
+        <button className="round yes" aria-label={SWIPE.like} onClick={() => fling('like')}>
+          <Heart size={30} />
         </button>
       </div>
     </>
   );
 }
 
-export const NoPoster = () => (
-  <div className="no-poster" aria-hidden="true">
-    🎬
-  </div>
+const Stamp = ({ name, opacity }: { name: SwipeDirection; opacity: number }) => (
+  <span aria-hidden="true" className={`stamp ${name}`} style={{ opacity }}>
+    {SWIPE[name]}
+  </span>
 );
+
+/** A sign with no letters yet. */
+export const NoPoster = () => <div className="no-poster" aria-hidden="true" />;

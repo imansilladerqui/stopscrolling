@@ -7,8 +7,8 @@ Swipe through 10 movies from your streaming platform and get one recommendation 
 ## How it works
 
 1. **Pick your country and platform.** The country is guessed from your browser's language and time zone, and you can change it. Only movies included in that platform's subscription are shown.
-2. **Swipe 10 movies.** Like, dislike or "haven't seen it", which does not affect your taste profile. On the web you can also use the buttons or the arrow keys.
-3. **Get one recommendation.** Every answer refines the next one, and movies you have already answered are not suggested again. Changing country or platform starts the 10 movies again, but the ones you marked as watched stay out.
+2. **Swipe 10 movies.** Like, dislike or "haven't seen it", which does not affect your taste profile. You can drag the card right, left or up, use the buttons or, on the web, the arrow keys.
+3. **Get one recommendation.** Open it on your platform, mark it as watched or ask for another. Every answer refines the next one, and movies you have already answered are not suggested again. Changing country or platform starts the 10 movies again, but the ones you marked as watched stay out.
 
 There are no accounts. Your answers and taste profile stay on your device.
 

@@ -13,12 +13,12 @@ const rounded = (size) =>
 await rounded(192);
 await rounded(512);
 
-// Maskable: full-bleed gradient background, logo inside the central 80% safe zone.
+// Maskable: full-bleed background, logo inside the central 80% safe zone.
 const logo = await sharp(svg, { density: 384 })
   .resize(Math.round(512 * 0.62))
   .png()
   .toBuffer();
-await sharp({ create: { width: 512, height: 512, channels: 4, background: '#ff5f4a' } })
+await sharp({ create: { width: 512, height: 512, channels: 4, background: '#0f2a26' } })
   .composite([{ input: logo, gravity: 'center' }])
   .png()
   .toFile(out('icon-maskable-512.png'));
@@ -28,7 +28,7 @@ const ios = await sharp(svg, { density: 384 })
   .resize(Math.round(180 * 0.78))
   .png()
   .toBuffer();
-await sharp({ create: { width: 180, height: 180, channels: 4, background: '#ff5f4a' } })
+await sharp({ create: { width: 180, height: 180, channels: 4, background: '#0f2a26' } })
   .composite([{ input: ios, gravity: 'center' }])
   .png()
   .toFile(out('apple-touch-icon.png'));

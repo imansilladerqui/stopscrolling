@@ -8,3 +8,4 @@ export * from './recommend/session';
 export * from './detect-country';
 export * from './copy';
 export * from './links';
+export * from './gesture';

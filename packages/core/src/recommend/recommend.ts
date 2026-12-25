@@ -143,6 +143,18 @@ export async function recordSwipe(
   await store.saveProfile(updateProfile(await store.getProfile(), details, direction));
 }
 
+/** How much passing on a recommendation counts, compared with a dislike. */
+const PASS_STRENGTH = 0.5;
+
+/** "Otra": not suggested again. It may only mean "not today", so it weighs less than a dislike. */
+export async function recordPass(api: TmdbClient, store: StorageRepository, movie: Movie) {
+  const details = await api.details(movie.id).catch(() => movie);
+  await store.addSwipe({ movieId: movie.id, direction: 'skip' });
+  await store.saveProfile(
+    updateProfile(await store.getProfile(), details, 'dislike', PASS_STRENGTH),
+  );
+}
+
 /** "Ya la vi": never suggest again. Neutral for taste. */
 export async function markWatched(store: StorageRepository, movieId: number) {
   await store.addWatched(movieId);

@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
+  RECOMMEND,
   SETUP,
+  SWIPE,
   Session,
   posterUrl,
+  titleSize,
   watchLink,
   type StorageRepository,
   type TmdbClient,
 } from '@stopscrolling/core';
+import { Logo, Play } from './Icons';
+import { MovieMeta } from './MovieMeta';
 import { Setup } from './Setup';
+import { Sign } from './Sign';
 import { NoPoster, SwipeCard } from './SwipeCard';
 import { useInstallPrompt } from './useInstallPrompt';
 
@@ -37,17 +43,17 @@ export function App({ api, store }: { api: TmdbClient; store: StorageRepository 
     <div className="app">
       <header>
         <div className="logo">
-          <i aria-hidden="true">🎬</i>Stop Scrolling
+          <Logo /> Stop Scrolling
         </div>
         <div className="header-actions">
           {install && (
             <button className="chip-btn install" onClick={install}>
-              <span aria-hidden="true">⬇</span> Instalar app
+              Instalar app
             </button>
           )}
           {phase.name === 'recommend' && (
             <button className="chip-btn" onClick={() => session.changeSettings()}>
-              Cambiar plataforma
+              {RECOMMEND.change}
             </button>
           )}
         </div>
@@ -74,14 +80,14 @@ export function App({ api, store }: { api: TmdbClient; store: StorageRepository 
         {phase.name === 'onboarding' && movie && (
           <div className="view onb">
             <aside className="onb-side">
-              <span className="tag">Paso 2 de 3 · Tus gustos</span>
-              <h1 ref={title} tabIndex={-1}>
-                ¿Te gusta?
-              </h1>
-              <p className="sub">
-                Película {phase.index + 1} de {phase.deck.length}. Respondé con los botones,
-                deslizando la tarjeta o con el teclado.
-              </p>
+              <div className="onb-title">
+                <h1 ref={title} tabIndex={-1}>
+                  {SWIPE.title}
+                </h1>
+                <p className="count" aria-hidden="true">
+                  {phase.index + 1} de {phase.deck.length}
+                </p>
+              </div>
               <p className="sr-only" role="status">
                 {phase.index + 1} de {phase.deck.length}: {movie.title}
               </p>
@@ -90,6 +96,7 @@ export function App({ api, store }: { api: TmdbClient; store: StorageRepository 
                   <b key={m.id} className={i < phase.index ? 'done' : ''} />
                 ))}
               </div>
+              <p className="hint">{SWIPE.hint}</p>
               <ul className="legend">
                 <li>
                   <kbd>→</kbd>
@@ -123,49 +130,43 @@ export function App({ api, store }: { api: TmdbClient; store: StorageRepository 
         {phase.name === 'recommend' &&
           (phase.movie ? (
             <div className="view rec">
+              <Sign size={titleSize(phase.movie.title)}>
+                <p>{RECOMMEND.lead}</p>
+                <h1 ref={title} tabIndex={-1}>
+                  {phase.movie.title}
+                </h1>
+              </Sign>
               <div className="hero">
                 {phase.movie.posterPath ? (
                   <img src={posterUrl(phase.movie.posterPath, 'w780')!} alt="" />
                 ) : (
                   <NoPoster />
                 )}
-                <div className="shade" />
               </div>
-              <div className="rec-body">
-                <span className="tag">
-                  <span aria-hidden="true">✨</span> Elegida para vos
-                </span>
-                <h1 className="rec-title" ref={title} tabIndex={-1}>
-                  {phase.movie.title}
-                </h1>
-                <div className="meta muted">
-                  {phase.movie.year && <span>{phase.movie.year}</span>}
-                  <span>★ {phase.movie.voteAverage.toFixed(1)}</span>
-                </div>
-                <p className="muted overview">{phase.movie.overview}</p>
-                <div className="rec-actions">
-                  {session.settings && (
-                    <WatchLink
-                      {...watchLink(
-                        phase.movie,
-                        session.settings.providerId,
-                        session.settings.country,
-                      )}
-                    />
-                  )}
-                  <button className="primary" onClick={() => session.like()}>
-                    <span aria-hidden="true">♥</span> La veo
+              <div className="rec-text">
+                <MovieMeta movie={phase.movie} />
+                {phase.movie.overview && <p>{phase.movie.overview}</p>}
+              </div>
+              <div className="rec-actions">
+                <p className="chosen" role="status">
+                  {phase.chosen && RECOMMEND.chosen}
+                </p>
+                {session.settings && (
+                  <WatchLink
+                    {...watchLink(
+                      phase.movie,
+                      session.settings.providerId,
+                      session.settings.country,
+                    )}
+                    onOpen={() => session.watch()}
+                  />
+                )}
+                <div className="duo">
+                  <button className="ghost" onClick={() => session.watched()}>
+                    {RECOMMEND.watched}
                   </button>
-                  <div className="duo">
-                    <button className="ghost" onClick={() => session.watched()}>
-                      <span aria-hidden="true">👁</span> Ya la vi
-                    </button>
-                    <button className="ghost" onClick={() => session.notSeen()}>
-                      <span aria-hidden="true">🙈</span> No la vi
-                    </button>
-                  </div>
-                  <button className="ghost" onClick={() => session.skip()}>
-                    <span aria-hidden="true">👎</span> No me interesa
+                  <button className="ghost" onClick={() => session.another()}>
+                    {RECOMMEND.another}
                   </button>
                 </div>
               </div>
@@ -173,9 +174,9 @@ export function App({ api, store }: { api: TmdbClient; store: StorageRepository 
           ) : (
             <div className="center">
               <h1 ref={title} tabIndex={-1}>
-                Listo <span aria-hidden="true">🎉</span>
+                Listo
               </h1>
-              <p className="muted">No hay más películas para recomendarte en esta plataforma.</p>
+              <p className="muted">{RECOMMEND.end}</p>
             </div>
           ))}
       </main>
@@ -184,9 +185,9 @@ export function App({ api, store }: { api: TmdbClient; store: StorageRepository 
   );
 }
 
-const WatchLink = ({ label, url }: { label: string; url: string }) => (
-  <a className="watch-link" href={url} target="_blank" rel="noopener noreferrer">
-    <span aria-hidden="true">▶</span> {label}
+const WatchLink = ({ label, url, onOpen }: { label: string; url: string; onOpen: () => void }) => (
+  <a className="primary" href={url} target="_blank" rel="noopener noreferrer" onClick={onOpen}>
+    <Play size={18} /> {label}
     <span className="sr-only"> (se abre en otra pestaña)</span>
   </a>
 );
