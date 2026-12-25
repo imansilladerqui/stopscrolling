@@ -10,4 +10,5 @@ Tests: `pnpm test`. Key gratis en https://www.themoviedb.org/settings/api
 Datos de TMDB; disponibilidad por JustWatch.
 
 ## CI
+
 GitHub Actions (`.github/workflows/ci.yml`) corre en cada push y PR: tests unitarios, typecheck de core/web/mobile, build de la web (PWA) y bundle de Metro para mobile.

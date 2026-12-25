@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4   # version comes from "packageManager" in package.json
+      - uses: pnpm/action-setup@v4 # version comes from "packageManager" in package.json
 
       - uses: actions/setup-node@v4
         with:
@@ -35,7 +35,7 @@ jobs:
       - name: Build web (PWA)
         run: pnpm --filter @stopscrolling/web build
         env:
-          VITE_TMDB_KEY: ci-placeholder   # not a real key; the build doesn't call TMDB
+          VITE_TMDB_KEY: ci-placeholder # not a real key; the build doesn't call TMDB
 
       - name: Bundle mobile (Metro)
         run: pnpm --filter @stopscrolling/mobile exec expo export --platform ios --output-dir "$RUNNER_TEMP/export"

@@ -16,12 +16,25 @@ export interface MovieDetails extends Movie {
   keywords: number[];
 }
 
-export interface Provider { id: number; name: string; logoPath: string | null }
-export interface Country { code: string; name: string }
+export interface Provider {
+  id: number;
+  name: string;
+  logoPath: string | null;
+}
+export interface Country {
+  code: string;
+  name: string;
+}
 
-export interface Settings { country: string; providerId: number }
+export interface Settings {
+  country: string;
+  providerId: number;
+}
 /** 'skip' = dismissed without an opinion: never shown again, but doesn't affect taste. */
 export type SwipeDirection = 'like' | 'dislike' | 'skip';
-export interface Swipe { movieId: number; direction: SwipeDirection }
+export interface Swipe {
+  movieId: number;
+  direction: SwipeDirection;
+}
 /** feature key (e.g. "g:28", "d:525") -> weight */
 export type TasteProfile = Record<string, number>;

@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p . && vite build",
-    "typecheck": "tsc -p .", "icons": "node scripts/make-icons.mjs", "preview": "vite preview"
+    "typecheck": "tsc -p .",
+    "icons": "node scripts/make-icons.mjs",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@stopscrolling/core": "workspace:*",

@@ -4,7 +4,10 @@
  */
 declare const process: { env: Record<string, string | undefined> };
 
-interface Req { method?: string; query: Record<string, string | string[] | undefined> }
+interface Req {
+  method?: string;
+  query: Record<string, string | string[] | undefined>;
+}
 interface Res {
   status(code: number): Res;
   setHeader(name: string, value: string): void;
@@ -22,7 +25,10 @@ const ALLOWED: RegExp[] = [
 ];
 
 /** Pure: builds the upstream URL (without credentials) or returns null if the path isn't allowed. */
-export function buildTmdbUrl(path: unknown, query: Record<string, string | string[] | undefined>): string | null {
+export function buildTmdbUrl(
+  path: unknown,
+  query: Record<string, string | string[] | undefined>,
+): string | null {
   if (typeof path !== 'string' || !ALLOWED.some((r) => r.test(path))) return null;
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
@@ -34,7 +40,8 @@ export function buildTmdbUrl(path: unknown, query: Record<string, string | strin
 }
 
 export default async function handler(req: Req, res: Res) {
-  if (req.method && req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method && req.method !== 'GET')
+    return res.status(405).json({ error: 'Method not allowed' });
   const key = process.env.TMDB_KEY;
   if (!key) return res.status(500).json({ error: 'TMDB_KEY is not configured on the server' });
 
@@ -47,6 +54,7 @@ export default async function handler(req: Req, res: Res) {
   });
   const body = await upstream.json().catch(() => ({}));
   // catalogue data changes slowly: let Vercel's CDN cache it
-  if (upstream.ok) res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
+  if (upstream.ok)
+    res.setHeader('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400');
   return res.status(upstream.status).json(body);
 }
