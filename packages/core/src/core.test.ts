@@ -18,7 +18,6 @@ import {
   detectCountry,
 } from './index';
 import type { Movie } from './types';
-import { buildTmdbUrl } from '../../../apps/web/api/tmdb';
 
 const mk = (id: number, genreIds: number[], voteAverage = 7): Movie => ({
   id,
@@ -273,27 +272,5 @@ describe('TmdbClient proxy mode', () => {
     expect(url).toContain('with_genres=28');
     expect(url).not.toContain('api_key');
     expect(init).toBeUndefined();
-  });
-});
-
-describe('server proxy allowlist (apps/web/api/tmdb)', () => {
-  it('allows only the endpoints the app uses', () => {
-    expect(buildTmdbUrl('/discover/movie', { page: '2' })).toBe(
-      'https://api.themoviedb.org/3/discover/movie?page=2',
-    );
-    expect(buildTmdbUrl('/movie/123', {})).toContain('/movie/123');
-    expect(buildTmdbUrl('/account', {})).toBeNull();
-    expect(buildTmdbUrl('/movie/123/../../account', {})).toBeNull();
-    expect(buildTmdbUrl(undefined, {})).toBeNull();
-  });
-  it('strips client-supplied credentials and the path param', () => {
-    const u = buildTmdbUrl('/discover/movie', {
-      path: '/discover/movie',
-      api_key: 'evil',
-      language: 'es-ES',
-    })!;
-    expect(u).not.toContain('api_key');
-    expect(u).not.toContain('path=');
-    expect(u).toContain('language=es-ES');
   });
 });

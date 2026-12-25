@@ -26,7 +26,9 @@ export function SwipeCard({
     }, 220);
   };
   const flingRef = useRef(fling);
-  flingRef.current = fling;
+  useEffect(() => {
+    flingRef.current = fling;
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') flingRef.current('like');

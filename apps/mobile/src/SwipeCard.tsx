@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Dimensions, Image, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { posterUrl, type Movie, type SwipeDirection } from '@stopscrolling/core';
 
@@ -12,12 +12,16 @@ export function SwipeCard({
   movie: Movie;
   onSwipe: (d: SwipeDirection) => void;
 }) {
-  const pos = useRef(new Animated.ValueXY()).current;
+  const [pos] = useState(() => new Animated.ValueXY());
   const cb = useRef(onSwipe);
-  cb.current = onSwipe;
+  useEffect(() => {
+    cb.current = onSwipe;
+  });
 
   const pan = useMemo(
     () =>
+      // The ref is read when the gesture ends, not while rendering.
+      // eslint-disable-next-line react-hooks/refs
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onPanResponderMove: Animated.event([null, { dx: pos.x, dy: pos.y }], {
