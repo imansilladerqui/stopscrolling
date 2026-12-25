@@ -63,11 +63,15 @@ export function pickTopPlatforms(results: any[]): Provider[] {
 export type TmdbAuth = string | { proxyUrl: string };
 
 export class TmdbClient {
-  constructor(private auth: TmdbAuth, private fetchImpl: Fetch = (...a) => fetch(...a)) {}
+  constructor(
+    private auth: TmdbAuth,
+    private fetchImpl: Fetch = (...a) => fetch(...a),
+  ) {}
 
   private async get(path: string, params: Record<string, string | number> = {}) {
     const str = Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]));
-    if (typeof this.auth !== 'string') { // proxy mode: no credentials on the client
+    if (typeof this.auth !== 'string') {
+      // proxy mode: no credentials on the client
       const qs = new URLSearchParams({ path, language: 'es-ES', ...str });
       const res = await this.fetchImpl(`${this.auth.proxyUrl}?${qs}`);
       if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
@@ -75,15 +79,23 @@ export class TmdbClient {
     }
     // v4 read-access tokens are JWTs (Bearer header); v3 keys go in the query string.
     const bearer = this.auth.startsWith('eyJ');
-    const qs = new URLSearchParams({ ...(bearer ? {} : { api_key: this.auth }), language: 'es-ES', ...str });
-    const res = await this.fetchImpl(`${BASE}${path}?${qs}`, bearer ? { headers: { Authorization: `Bearer ${this.auth}` } } : undefined);
+    const qs = new URLSearchParams({
+      ...(bearer ? {} : { api_key: this.auth }),
+      language: 'es-ES',
+      ...str,
+    });
+    const res = await this.fetchImpl(
+      `${BASE}${path}?${qs}`,
+      bearer ? { headers: { Authorization: `Bearer ${this.auth}` } } : undefined,
+    );
     if (!res.ok) throw new Error(`TMDB ${res.status} on ${path}`);
     return res.json();
   }
 
   async countries(): Promise<Country[]> {
     const r: any[] = await this.get('/configuration/countries');
-    return r.map((c) => ({ code: c.iso_3166_1, name: c.native_name || c.english_name }))
+    return r
+      .map((c) => ({ code: c.iso_3166_1, name: c.native_name || c.english_name }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
@@ -93,7 +105,11 @@ export class TmdbClient {
   }
 
   /** Movies streaming (flatrate) on a provider in a country. */
-  async discover(country: string, providerId: number, opts: { page?: number; genre?: number; sortBy?: string } = {}): Promise<Movie[]> {
+  async discover(
+    country: string,
+    providerId: number,
+    opts: { page?: number; genre?: number; sortBy?: string } = {},
+  ): Promise<Movie[]> {
     const r = await this.get('/discover/movie', {
       watch_region: country,
       with_watch_providers: providerId,

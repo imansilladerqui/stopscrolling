@@ -17,12 +17,25 @@ export class Session {
   phase: Phase = { name: 'loading' };
   settings: Settings | null = null;
   private listeners = new Set<() => void>();
-  constructor(private api: TmdbClient, private store: StorageRepository) {}
+  constructor(
+    private api: TmdbClient,
+    private store: StorageRepository,
+  ) {}
 
-  subscribe(fn: () => void) { this.listeners.add(fn); return () => void this.listeners.delete(fn); }
-  private set(p: Phase) { this.phase = p; this.listeners.forEach((l) => l()); }
+  subscribe(fn: () => void) {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  }
+  private set(p: Phase) {
+    this.phase = p;
+    this.listeners.forEach((l) => l());
+  }
   private async guard(fn: () => Promise<void>) {
-    try { await fn(); } catch (e) { this.set({ name: 'error', message: e instanceof Error ? e.message : 'Error' }); }
+    try {
+      await fn();
+    } catch (e) {
+      this.set({ name: 'error', message: e instanceof Error ? e.message : 'Error' });
+    }
   }
 
   start() {
@@ -49,7 +62,8 @@ export class Session {
     const s = this.settings!;
     const swiped = new Set((await this.store.getSwipes()).map((x) => x.movieId));
     const deck = (await onboardingDeck(this.api, s.country, s.providerId, DECK_SIZE + swiped.size))
-      .filter((m) => !swiped.has(m.id)).slice(0, DECK_SIZE - swiped.size);
+      .filter((m) => !swiped.has(m.id))
+      .slice(0, DECK_SIZE - swiped.size);
     if (!deck.length) return this.loadRecommendation();
     this.set({ name: 'onboarding', deck, index: 0 });
   }
@@ -68,36 +82,49 @@ export class Session {
   private async loadRecommendation() {
     this.set({ name: 'loading' });
     const s = this.settings!;
-    this.set({ name: 'recommend', movie: await nextRecommendation(this.api, this.store, s.country, s.providerId) });
+    this.set({
+      name: 'recommend',
+      movie: await nextRecommendation(this.api, this.store, s.country, s.providerId),
+    });
   }
 
   /** "Ya la vi": never suggested again. */
-  watched() { return this.guard(async () => {
-    if (this.phase.name !== 'recommend' || !this.phase.movie) return;
-    await markWatched(this.store, this.phase.movie.id);
-    await this.loadRecommendation();
-  }); }
+  watched() {
+    return this.guard(async () => {
+      if (this.phase.name !== 'recommend' || !this.phase.movie) return;
+      await markWatched(this.store, this.phase.movie.id);
+      await this.loadRecommendation();
+    });
+  }
 
   /** "No la vi": dismiss without an opinion. Never suggested again, taste profile untouched. */
-  notSeen() { return this.guard(async () => {
-    if (this.phase.name !== 'recommend' || !this.phase.movie) return;
-    await recordSwipe(this.api, this.store, this.phase.movie, 'skip');
-    await this.loadRecommendation();
-  }); }
+  notSeen() {
+    return this.guard(async () => {
+      if (this.phase.name !== 'recommend' || !this.phase.movie) return;
+      await recordSwipe(this.api, this.store, this.phase.movie, 'skip');
+      await this.loadRecommendation();
+    });
+  }
 
   /** "No me interesa": counts as a dislike and keeps refining. */
-  skip() { return this.guard(async () => {
-    if (this.phase.name !== 'recommend' || !this.phase.movie) return;
-    await recordSwipe(this.api, this.store, this.phase.movie, 'dislike');
-    await this.loadRecommendation();
-  }); }
+  skip() {
+    return this.guard(async () => {
+      if (this.phase.name !== 'recommend' || !this.phase.movie) return;
+      await recordSwipe(this.api, this.store, this.phase.movie, 'dislike');
+      await this.loadRecommendation();
+    });
+  }
 
   /** Liked the recommendation: reinforce taste and show the next. */
-  like() { return this.guard(async () => {
-    if (this.phase.name !== 'recommend' || !this.phase.movie) return;
-    await recordSwipe(this.api, this.store, this.phase.movie, 'like');
-    await this.loadRecommendation();
-  }); }
+  like() {
+    return this.guard(async () => {
+      if (this.phase.name !== 'recommend' || !this.phase.movie) return;
+      await recordSwipe(this.api, this.store, this.phase.movie, 'like');
+      await this.loadRecommendation();
+    });
+  }
 
-  changeSettings() { this.set({ name: 'setup' }); }
+  changeSettings() {
+    this.set({ name: 'setup' });
+  }
 }

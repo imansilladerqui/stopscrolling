@@ -1,17 +1,31 @@
 import { describe, it, expect } from 'vitest';
 import { Session, MemoryStorage, type Movie, type TmdbClient } from './index';
 
-const mk = (id: number, genre: number, vote = 7): Movie =>
-  ({ id, title: `m${id}`, overview: '', posterPath: null, year: 2015, voteAverage: vote, genreIds: [genre], language: 'en' });
+const mk = (id: number, genre: number, vote = 7): Movie => ({
+  id,
+  title: `m${id}`,
+  overview: '',
+  posterPath: null,
+  year: 2015,
+  voteAverage: vote,
+  genreIds: [genre],
+  language: 'en',
+});
 
 /** 12 genres x 5 movies; ids are genre*100 + n. Details fall back to the list movie. */
 function fakeApi(): TmdbClient {
   const known = new Map<number, Movie>();
-  const remember = (list: Movie[]) => { list.forEach((m) => known.set(m.id, m)); return list; };
+  const remember = (list: Movie[]) => {
+    list.forEach((m) => known.set(m.id, m));
+    return list;
+  };
   return {
     discover: async (_c: string, _p: number, o: { genre?: number; page?: number }) => {
-      if (o.genre === undefined) { // generic catalogue used for recommendations: distinct per page
-        return remember(Array.from({ length: 20 }, (_, n) => mk(9000 + (o.page ?? 1) * 100 + n, 10 + (n % 6))));
+      if (o.genre === undefined) {
+        // generic catalogue used for recommendations: distinct per page
+        return remember(
+          Array.from({ length: 20 }, (_, n) => mk(9000 + (o.page ?? 1) * 100 + n, 10 + (n % 6))),
+        );
       }
       return remember(Array.from({ length: 5 }, (_, n) => mk(o.genre! * 100 + n, o.genre!)));
     },
@@ -49,7 +63,7 @@ describe('Session flow', () => {
     const dislikedGenre = `g:${deck[1].genreIds[0]}`;
     expect(profile[likedGenre]).toBeGreaterThan(0);
     expect(profile[dislikedGenre]).toBeLessThan(0);
-    expect((await store.getSwipes())).toHaveLength(10);
+    expect(await store.getSwipes()).toHaveLength(10);
   });
 
   it('skipping ("No la vi") during onboarding leaves the profile untouched', async () => {
@@ -134,7 +148,14 @@ describe('Session recommendations', () => {
   it('surfaces API errors as an error phase', async () => {
     const store = new MemoryStorage();
     await store.saveSettings({ country: 'AR', providerId: 8 });
-    const api = { discover: async () => { throw new Error('boom'); }, details: async () => { throw new Error('boom'); } } as unknown as TmdbClient;
+    const api = {
+      discover: async () => {
+        throw new Error('boom');
+      },
+      details: async () => {
+        throw new Error('boom');
+      },
+    } as unknown as TmdbClient;
     const s = new Session(api, store);
     await s.start();
     // discover failures are tolerated per-genre; with no movies at all we land on an empty recommendation
