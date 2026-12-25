@@ -1,7 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   buildDeck,
-  pickBest,
+  rank,
   updateProfile,
   score,
   MemoryStorage,
@@ -30,6 +30,15 @@ const mk = (id: number, genreIds: number[], voteAverage = 7): Movie => ({
   language: 'en',
 });
 
+const kv = () => {
+  const mem = new Map<string, string>();
+  return {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+    removeItem: (k: string) => void mem.delete(k),
+  };
+};
+
 describe('taste', () => {
   it('like raises affine genres, dislike lowers them', () => {
     let p = updateProfile({}, mk(1, [28]), 'like');
@@ -37,12 +46,12 @@ describe('taste', () => {
     p = updateProfile({}, mk(1, [27]), 'dislike');
     expect(score(p, mk(2, [27]))).toBeLessThan(score(p, mk(3, [35])));
   });
-  it('pickBest honours exclusions (watched never returns)', () => {
+  it('rank honours exclusions (watched never returns)', () => {
     const p = updateProfile({}, mk(1, [28]), 'like');
     const cands = [mk(2, [28]), mk(3, [35])];
-    expect(pickBest(cands, p, new Set())!.id).toBe(2);
-    expect(pickBest(cands, p, new Set([2]))!.id).toBe(3);
-    expect(pickBest(cands, p, new Set([2, 3]))).toBeNull();
+    expect(rank(cands, p)[0].id).toBe(2);
+    expect(rank(cands, p, new Set([2]))[0].id).toBe(3);
+    expect(rank(cands, p, new Set([2, 3]))).toEqual([]);
   });
 });
 
@@ -58,21 +67,23 @@ describe('deck', () => {
 
 describe('storage', () => {
   it('watched persists and is deduped (KVStorage)', async () => {
-    const mem = new Map<string, string>();
-    const s = new KVStorage({
-      getItem: (k) => mem.get(k) ?? null,
-      setItem: (k, v) => void mem.set(k, v),
-      removeItem: (k) => void mem.delete(k),
-    });
+    const s = new KVStorage(kv());
     await markWatched(s, 5);
     await markWatched(s, 5);
     expect(await s.getWatched()).toEqual([5]);
   });
-  it('memory reset clears', async () => {
-    const s = new MemoryStorage();
+  it.each([
+    ['memory', () => new MemoryStorage()],
+    ['key-value', () => new KVStorage(kv())],
+  ])('%s: resetting the taste keeps the watched movies', async (_, create) => {
+    const s = create();
     await s.addWatched(1);
-    await s.reset();
-    expect(await s.getWatched()).toEqual([]);
+    await s.addSwipe({ movieId: 2, direction: 'like' });
+    await s.saveProfile({ 'g:28': 1 });
+    await s.resetTaste();
+    expect(await s.getWatched()).toEqual([1]);
+    expect(await s.getSwipes()).toEqual([]);
+    expect(await s.getProfile()).toEqual({});
   });
 });
 
@@ -165,6 +176,54 @@ describe('watchLink', () => {
   });
 });
 
+describe('parsing a movie with its details', () => {
+  it('keeps the directors, the main cast and the keywords', async () => {
+    const f = (async () =>
+      Response.json({
+        id: 5,
+        original_title: 'Original',
+        genres: [{ id: 28 }],
+        credits: {
+          crew: [
+            { id: 1, job: 'Director' },
+            { id: 2, job: 'Producer' },
+          ],
+          cast: [{ id: 3 }, { id: 4 }, { id: 5 }, { id: 6 }],
+        },
+        keywords: { keywords: [{ id: 7 }] },
+      })) as typeof fetch;
+    expect(await new TmdbClient('k', f).details(5)).toMatchObject({
+      title: 'Original',
+      year: null,
+      genreIds: [28],
+      directors: [1],
+      cast: [3, 4, 5],
+      keywords: [7],
+    });
+  });
+});
+
+describe('countries and platforms', () => {
+  const client = (body: unknown) =>
+    new TmdbClient('k', (async () => Response.json(body)) as typeof fetch);
+  it('sorts the countries by name, in English if there is no other', async () => {
+    const list = [
+      { iso_3166_1: 'ES', native_name: 'España', english_name: 'Spain' },
+      { iso_3166_1: 'AR', native_name: '', english_name: 'Argentina' },
+    ];
+    expect(await client(list).countries()).toEqual([
+      { code: 'AR', name: 'Argentina' },
+      { code: 'ES', name: 'España' },
+    ]);
+  });
+  it('lists the known platforms of a country', async () => {
+    const results = [{ provider_id: 8, logo_path: null }, { provider_id: 99999 }];
+    expect(await client({ results }).providers('ES')).toEqual([
+      { id: 8, name: 'Netflix', logoPath: null },
+    ]);
+  });
+});
+
 describe('taste model details', () => {
   it('director and keywords weigh into the score', () => {
     const base: any = { ...mk(1, [28]), directors: [9], cast: [], keywords: [5] };
@@ -220,7 +279,7 @@ describe('KVStorage robustness', () => {
     await s.saveSettings({ country: 'AR', providerId: 8 });
     await s.addSwipe({ movieId: 1, direction: 'like' });
     expect(await s.getSwipes()).toHaveLength(1);
-    await s.reset();
+    await s.resetTaste();
     expect(await s.getSwipes()).toEqual([]);
     expect(await s.getSettings()).toEqual({ country: 'AR', providerId: 8 });
   });
@@ -243,6 +302,17 @@ describe('tmdb client', () => {
     const f = (async () => ({ ok: false, status: 401, json: async () => ({}) })) as any;
     await expect(new TmdbClient('k', f).countries()).rejects.toThrow('TMDB 401');
   });
+  it('gives up on a connection that never answers', async () => {
+    vi.useFakeTimers();
+    const f = ((_: string, init: RequestInit) =>
+      new Promise((_, reject) =>
+        init.signal!.addEventListener('abort', () => reject(new Error('aborted'))),
+      )) as any;
+    const answer = expect(new TmdbClient('k', f).countries()).rejects.toThrow('aborted');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await answer;
+    vi.useRealTimers();
+  });
   it('discover builds provider/region/genre query', async () => {
     let url = '';
     const f = (async (u: string) => {
@@ -260,8 +330,8 @@ describe('tmdb client', () => {
 describe('TmdbClient proxy mode', () => {
   it('calls the proxy with path + params and sends no credentials', async () => {
     let url = '';
-    let init: unknown = 'unset';
-    const f = (async (u: string, i?: unknown) => {
+    let init: RequestInit | undefined;
+    const f = (async (u: string, i?: RequestInit) => {
       url = u;
       init = i;
       return { ok: true, json: async () => ({ results: [] }) };
@@ -271,6 +341,6 @@ describe('TmdbClient proxy mode', () => {
     expect(url).toContain('path=%2Fdiscover%2Fmovie');
     expect(url).toContain('with_genres=28');
     expect(url).not.toContain('api_key');
-    expect(init).toBeUndefined();
+    expect(init?.headers).toBeUndefined();
   });
 });

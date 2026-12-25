@@ -8,6 +8,8 @@
   --accent2: #ff8a3d;
   --like: #34d399;
   --nope: #fb7185;
+  /* Text on the gradient: white would not reach the minimum contrast. */
+  --on-accent: #16060a;
   --grad: linear-gradient(135deg, var(--accent), var(--accent2));
 }
 * {
@@ -75,7 +77,7 @@ header {
 .chip-btn:hover {
   color: var(--text);
 }
-h2 {
+h1 {
   margin: 0;
   font-size: 26px;
   letter-spacing: -0.02em;
@@ -106,7 +108,7 @@ select {
   padding: 15px 16px;
   font: inherit;
 }
-.landing h2 {
+.landing h1 {
   font-size: 30px;
   background: var(--grad);
   -webkit-background-clip: text;
@@ -192,7 +194,7 @@ select {
 }
 .primary {
   background: var(--grad);
-  color: #fff;
+  color: var(--on-accent);
   border: 0;
   border-radius: 16px;
   padding: 16px;
@@ -247,7 +249,7 @@ select {
 .stack {
   position: relative;
   flex: 1;
-  min-height: 440px;
+  min-height: 260px;
   max-height: 560px;
   touch-action: none;
 }
@@ -279,7 +281,8 @@ select {
   padding: 60px 18px 18px;
   background: linear-gradient(transparent, #000e 70%);
 }
-.card .info strong {
+.card .info h2 {
+  margin: 0;
   font-size: 21px;
   letter-spacing: -0.01em;
 }
@@ -459,7 +462,7 @@ select {
 }
 footer {
   font-size: 11px;
-  color: #5d5d6b;
+  color: var(--muted);
   text-align: center;
   margin-top: auto;
   padding-top: 6px;
@@ -543,10 +546,10 @@ kbd {
     padding: 28px 40px 20px;
     gap: 28px;
   }
-  h2 {
+  h1 {
     font-size: 34px;
   }
-  .landing h2 {
+  .landing h1 {
     font-size: 52px;
     line-height: 1.05;
   }
@@ -596,7 +599,7 @@ kbd {
     display: flex;
     margin-top: 16px;
   }
-  .onb-side h2 {
+  .onb-side h1 {
     font-size: 48px;
   }
   .stack {
@@ -655,4 +658,65 @@ kbd {
 .chip-btn.install {
   color: var(--text);
   border-color: var(--accent);
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.onb-card {
+  flex: 1;
+}
+.card {
+  transition: transform 0.22s ease-out;
+}
+.card.dragging {
+  transition: none;
+}
+.stack .next {
+  background-position: center;
+  background-size: cover;
+}
+.no-poster {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 72px;
+  background: var(--surface2);
+}
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.notice p {
+  margin: 0;
+  line-height: 1.5;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+/* Titles get the focus when the screen changes, but they are not controls. */
+h1:focus {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
